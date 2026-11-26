@@ -14,7 +14,7 @@ import {
   Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useLogin, useRegister } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -70,6 +70,7 @@ function AnimatedLight({ color, delay }: { color: string; delay: number }) {
 export default function AuthScreen() {
   const colors = useColors();
   const router = useRouter();
+  const pathname = usePathname();
   const { login } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [mobile, setMobile] = useState("");
@@ -120,7 +121,8 @@ export default function AuthScreen() {
         const d = data as any;
         await login(d.accessToken, d.refreshToken, d.user);
       }
-      router.replace("/(tabs)");
+      const isMobileRoute = pathname === "/mobile" || pathname.startsWith("/mobile/");
+      router.replace(isMobileRoute ? "/mobile/(tabs)" : "/(tabs)");
     } catch (e: any) {
       const msg = e?.data?.message || e?.message || "Something went wrong";
       Alert.alert("Error", msg);

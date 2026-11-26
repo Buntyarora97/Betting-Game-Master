@@ -6,7 +6,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, usePathname, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -43,22 +43,25 @@ const queryClient = new QueryClient({
 function RootLayoutNav() {
   const { isAuthenticated, isLoading } = useAuth();
   const segments = useSegments();
+  const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
     if (isLoading) return;
-    const inTabsGroup = segments[0] === "(tabs)";
+    const isMobileRoute = pathname === "/mobile" || pathname.startsWith("/mobile/");
+    const inTabsGroup = (segments as string[]).includes("(tabs)");
     if (!isAuthenticated && inTabsGroup) {
-      router.replace("/");
+      router.replace(isMobileRoute ? "/mobile" : "/");
     } else if (isAuthenticated && !inTabsGroup) {
-      router.replace("/(tabs)");
+      router.replace(isMobileRoute ? "/mobile/(tabs)" : "/(tabs)");
     }
-  }, [isAuthenticated, isLoading, segments]);
+  }, [isAuthenticated, isLoading, pathname, segments]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="mobile" options={{ headerShown: false }} />
     </Stack>
   );
 }
