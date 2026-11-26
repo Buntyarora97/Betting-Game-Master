@@ -6,7 +6,7 @@ A complete color/number betting game platform with a React Native mobile app, Re
 
 - API Server workflow: `PORT=8080 pnpm --filter @workspace/api-server run dev`
 - Admin Panel workflow: `PORT=8081 BASE_PATH=/ pnpm --filter @workspace/admin-panel run dev`
-- Mobile App workflow: `cd artifacts/mobile && node_modules/.bin/expo start --localhost --port 20130`
+- Mobile App workflow: `pnpm --filter @workspace/mobile run dev` (Expo runs on port `18115`)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
