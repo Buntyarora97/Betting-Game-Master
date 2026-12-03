@@ -6,6 +6,7 @@ import {
   FlatList,
   RefreshControl,
   Platform,
+  TouchableOpacity,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useGetUserBets, getGetUserBetsQueryKey } from "@workspace/api-client-react";
@@ -47,13 +48,15 @@ export default function BetsScreen() {
   const { isAuthenticated } = useAuth();
   const [page, setPage] = useState(1);
   const [refreshing, setRefreshing] = useState(false);
+  const pageSize = 20;
 
-  const { data, refetch } = useGetUserBets(
-    { page, limit: 20 },
-    { query: { enabled: isAuthenticated, queryKey: getGetUserBetsQueryKey({ page, limit: 20 }) } }
+  const { data, isFetching, refetch } = useGetUserBets(
+    { page, limit: pageSize },
+    { query: { enabled: isAuthenticated, queryKey: getGetUserBetsQueryKey({ page, limit: pageSize }) } }
   );
 
-  const bets = (data as any)?.bets || [];
+  const bets: Bet[] = (data as any)?.bets || [];
+  const total = Number((data as any)?.total ?? bets.length);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -121,6 +124,33 @@ export default function BetsScreen() {
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#D4AF37" />}
+        onEndReached={() => {
+          if (!isFetching && bets.length === pageSize && page * pageSize < total) {
+            setPage((currentPage) => currentPage + 1);
+          }
+        }}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          total > pageSize ? (
+            <View style={styles.pagination}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={page <= 1 || isFetching}
+                onPress={() => setPage((currentPage) => Math.max(1, currentPage - 1))}
+              >
+                <Text style={[styles.paginationButton, (page <= 1 || isFetching) && styles.paginationDisabled]}>Previous</Text>
+              </TouchableOpacity>
+              <Text style={styles.paginationLabel}>Page {page}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={isFetching || page * pageSize >= total}
+                onPress={() => setPage((currentPage) => currentPage + 1)}
+              >
+                <Text style={[styles.paginationButton, (isFetching || page * pageSize >= total) && styles.paginationDisabled]}>Next</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
           <View style={styles.emptyCard}>
             <Text style={styles.emptyIcon}>🎯</Text>
@@ -144,6 +174,10 @@ export default function BetsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0A0C10" },
   list: { paddingHorizontal: 16, paddingBottom: 120, paddingTop: Platform.OS === "web" ? 67 : 16 },
+  pagination: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 18 },
+  paginationButton: { color: "#D4AF37", fontFamily: "Inter_600SemiBold", padding: 8 },
+  paginationDisabled: { opacity: 0.4 },
+  paginationLabel: { color: "#8B8FA8", fontFamily: "Inter_400Regular" },
   pageHeader: {
     flexDirection: "row",
     alignItems: "center",

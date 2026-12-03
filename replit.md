@@ -15,13 +15,16 @@ A complete color/number betting game platform with a React Native mobile app, Re
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — existing PostgreSQL connection, supplied by the Replit environment; do not put credentials in source
-- Required env: `SESSION_SECRET` — JWT secret for auth tokens
+- Required secret: `SESSION_SECRET` — JWT signing secret; the API refuses to start without it.
+- Admin bootstrap secrets: `ADMIN_BOOTSTRAP_USERNAME` (3–64 characters) and `ADMIN_BOOTSTRAP_PASSWORD` (12–256 characters). Set both in Replit Secrets before restarting the API to create or rotate the initial admin account. The imported default admin is disabled when no new bootstrap credentials are configured.
 - Health check: `GET /api/healthz` returns `{"status":"ok"}`.
-- The imported backend initializes missing tables and seeds its default admin/settings on startup. An empty development database was used for this setup; no existing data was migrated or replaced.
+- The imported backend initializes missing tables and seeds default game settings. Admin login is only bootstrapped from the secure environment values above; no default username/password is shipped.
 - After first startup on a fresh development database, apply `scripts/setup-development.sql` in the development SQL console. This non-destructive correction adds the transaction-fee column omitted by the imported initializer; it has already been applied here. Do not run development setup scripts against production.
-- Setup verification: admin production build and backend typecheck passed; admin/mobile browser login screens rendered. Native device behavior and signed-in screens have not been visually verified.
-- Known imported issues: the full typecheck fails in admin pages (query parameters, status types, component props) and mobile bet parameters/theme typing. These do not prevent development startup but block the root `pnpm run build`, which runs typechecking first.
-- Before public use, replace the imported hardcoded default admin credentials and authentication-secret fallbacks. Development startup is not a production-readiness review.
+- Setup verification: development admin/mobile screens and authenticated API were verified before security hardening; re-enter secure admin bootstrap credentials before testing admin login again. Native device behavior has not been verified.
+- UPI deposits use amount-prefilled QR intents where the payer app supports them; UTR submission remains pending for manual bank verification. Do not auto-credit based on user-entered UTR alone.
+- Withdrawal fee configuration currently applies a 3% deduction. It is not represented as a legally determined GST amount; confirm tax treatment with a qualified advisor before labeling it as GST.
+- Hostinger deployment requires a database reachable from the Hostinger API process, a fresh `SESSION_SECRET`, both admin bootstrap secrets, and a production API URL for the static admin build. Do not copy Replit database credentials into Hostinger without confirming that the selected database is externally reachable and appropriate.
+- Android APK generation is not supported by Expo Go or this Replit shell. Use an Android build environment outside Expo Go; the Replit mobile workflow is for preview/testing.
 
 ## Stack
 
@@ -75,49 +78,25 @@ A complete color/number betting game platform with a React Native mobile app, Re
 - Dashboard, Users, User Detail, Deposits, Withdrawals, Games, Live Bets, UPI Settings, Referrals, Analytics, Game Settings, Audit Logs
 - UPI Settings: QR upload from gallery (select image file → auto-converts to base64 → stores in DB → displays in mobile app deposit screen)
 
-## Admin Credentials
-
-- Username: `Anuj Bishnoi`
-- Password: `Anujbishnoi@#000#@`
-
 ## Game Schedule (IST)
 
 - 9:00 AM, 1:00 PM, 5:00 PM, 9:00 PM
 
-## Deployment on Render
+## Hostinger Deployment
 
-### API Server (Backend)
-1. Create a new **Web Service** on Render
-2. Connect your GitHub repo
-3. Build command: `pnpm install && pnpm --filter @workspace/api-server run build`
-4. Start command: `pnpm --filter @workspace/api-server run start`
-5. Environment variables: `DATABASE_URL`, `SESSION_SECRET`, `PORT` (Render sets this automatically), `NODE_ENV=production`
+1. Use a PostgreSQL database that the Hostinger Node.js app can reach. Replit's development database is not automatically copied to Hostinger.
+2. Configure `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_USERNAME`, and `ADMIN_BOOTSTRAP_PASSWORD` in Hostinger's private environment settings. Use a new, strong session secret and a 12+ character admin password.
+3. From the workspace root, install and build the API with `pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server run build`; start it with `pnpm --filter @workspace/api-server run start`. Hostinger provides `PORT`.
+4. For a fresh Hostinger database only, point `DATABASE_URL` to it and apply the Drizzle schema with `pnpm --filter @workspace/db run push`. Inspect and back up existing databases before any schema changes.
+5. Build the admin bundle with `VITE_API_URL=https://YOUR-API-DOMAIN BASE_PATH=/ bash scripts/package-admin-hostinger.sh`. Do not add `/api` to `VITE_API_URL`.
+6. Upload the contents of `generated-artifacts/hostinger-admin/` to the website root. If the static admin and API use different domains, configure the API's allowed browser origin before using the site.
+7. Set `EXPO_PUBLIC_API_URL` to the deployed API origin when building the mobile app for a separate preview environment.
 
-### Admin Panel (Static Site)
-1. Create a new **Static Site** on Render (or upload dist to Hostinger)
-2. Build command: `pnpm install && BASE_PATH=/ pnpm --filter @workspace/admin-panel run build`
-3. Publish directory: `artifacts/admin-panel/dist/public`
-4. After deploy, update `EXPO_PUBLIC_API_BASE_URL` in mobile app to point to API server URL
+The admin bundle is static; it does not include the API server or database. Actual Hostinger publishing requires access to the user's Hostinger account and confirmation.
 
-### Mobile App APK (Android Build)
-Run these commands in the Replit shell:
-```bash
-# Install EAS CLI
-npm install -g eas-cli
+## Android App Preview and APK
 
-# Login to Expo account
-eas login
-
-# Build APK (development/preview)
-cd artifacts/mobile
-eas build --profile preview --platform android
-
-# Or build a production APK
-eas build --profile production --platform android
-```
-- Requires an Expo account (free at expo.dev)
-- APK builds in Expo's cloud, download link provided when done
-- For local builds: `eas build --local --platform android` (requires Android SDK)
+The Replit Expo workflow provides a development preview and QR code for Expo Go. Expo Go itself does not produce an installable APK. This workspace's Replit shell cannot create the requested Android APK; a separate Android build environment and release process are required.
 
 ## User preferences
 

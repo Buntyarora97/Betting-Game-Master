@@ -349,8 +349,14 @@ export const PlaceBetResponse = zod.object({
 /**
  * @summary Get user bet history
  */
+export const getUserBetsQueryLimitMin = 1;
+export const getUserBetsQueryLimitMax = 100;
+
+
+
 export const GetUserBetsQueryParams = zod.object({
   "page": zod.coerce.number().int().optional(),
+  "limit": zod.coerce.number().int().min(getUserBetsQueryLimitMin).max(getUserBetsQueryLimitMax).optional(),
   "gameId": zod.coerce.number().int().optional()
 })
 

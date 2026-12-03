@@ -360,6 +360,13 @@ paths:
           schema:
             type: integer
           required: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+          required: false
         - name: gameId
           in: query
           schema:

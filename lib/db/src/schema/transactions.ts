@@ -1,4 +1,5 @@
-import { pgTable, text, serial, timestamp, decimal, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, decimal, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -14,7 +15,11 @@ export const transactionsTable = pgTable("transactions", {
   reason: text("reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-});
+}, (table) => [
+  uniqueIndex("transactions_deposit_reference_id_unique")
+    .on(table.referenceId)
+    .where(sql`${table.type} = 'deposit' AND ${table.referenceId} IS NOT NULL`),
+]);
 
 export const insertTransactionSchema = createInsertSchema(transactionsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertTransaction = z.infer<typeof insertTransactionSchema>;

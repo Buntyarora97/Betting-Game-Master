@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { transactionsTable, upiSettingsTable, usersTable, walletsTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { authenticate } from "../middlewares/authenticate.js";
 import { logger } from "../lib/logger.js";
 
@@ -28,17 +28,24 @@ router.post("/payment/deposit-request", authenticate, async (req, res): Promise<
       return;
     }
 
-    if (typeof referenceId !== "string" || !referenceId.trim()) {
-      res.status(400).json({ message: "UTR/Reference ID is required", success: false });
+    if (
+      typeof referenceId !== "string" ||
+      !/^[A-Za-z0-9-]{6,30}$/.test(referenceId.trim())
+    ) {
+      res.status(400).json({
+        message: "Enter a valid UTR/reference ID (6 to 30 letters, numbers, or hyphens)",
+        success: false,
+      });
       return;
     }
 
+    const normalizedReferenceId = referenceId.trim().toUpperCase();
     const [tx] = await db.insert(transactionsTable).values({
       userId,
       type: "deposit",
       amount: parsedAmount.toFixed(2),
       status: "pending",
-      referenceId: referenceId.trim(),
+      referenceId: normalizedReferenceId,
       screenshotUrl,
     }).returning();
 
@@ -47,8 +54,16 @@ router.post("/payment/deposit-request", authenticate, async (req, res): Promise<
       status: tx.status, referenceId: tx.referenceId, screenshotUrl: tx.screenshotUrl, createdAt: tx.createdAt,
     });
   } catch (err: any) {
+    const databaseError = err?.cause ?? err;
+    if (databaseError?.code === "23505") {
+      res.status(409).json({
+        message: "This UTR/reference has already been submitted",
+        success: false,
+      });
+      return;
+    }
     logger.error({ err }, "Deposit request error");
-    res.status(500).json({ message: err?.message || "Deposit failed", success: false });
+    res.status(500).json({ message: "Deposit request failed", success: false });
   }
 });
 
@@ -72,28 +87,65 @@ router.post("/payment/withdrawal-request", authenticate, async (req, res): Promi
       return;
     }
 
-    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
-    if (!user || Number(user.walletBalance) < amount) {
-      res.status(400).json({ message: "Insufficient balance", success: false });
-      return;
-    }
-
     const amountPaise = Math.round(amount * 100);
     const feePaise = Math.round((amountPaise * 3) / 100);
     const walletDebit = amountPaise / 100;
     const feeAmount = feePaise / 100;
     const payoutAmount = (amountPaise - feePaise) / 100;
 
-    await db.update(usersTable).set({ walletBalance: sql`${usersTable.walletBalance} - ${walletDebit}` }).where(eq(usersTable.id, userId));
-    await db.update(walletsTable).set({ balance: sql`${walletsTable.balance} - ${walletDebit}` }).where(eq(walletsTable.userId, userId));
+    const result = await db.transaction(async (transaction) => {
+      const [user] = await transaction
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.id, userId))
+        .for("update");
 
-    const [tx] = await db.insert(transactionsTable).values({
-      userId,
-      type: "withdrawal",
-      amount: walletDebit.toFixed(2),
-      feeAmount: feeAmount.toFixed(2),
-      status: "pending",
-    }).returning();
+      if (!user || Number(user.walletBalance) < walletDebit) {
+        return { kind: "insufficient" as const };
+      }
+
+      const [updatedUser] = await transaction
+        .update(usersTable)
+        .set({ walletBalance: sql`${usersTable.walletBalance} - ${walletDebit}` })
+        .where(and(eq(usersTable.id, userId), sql`${usersTable.walletBalance} >= ${walletDebit}`))
+        .returning({ id: usersTable.id });
+
+      if (!updatedUser) return { kind: "insufficient" as const };
+
+      const [wallet] = await transaction
+        .select()
+        .from(walletsTable)
+        .where(eq(walletsTable.userId, userId))
+        .for("update");
+
+      if (wallet) {
+        await transaction
+          .update(walletsTable)
+          .set({ balance: sql`${walletsTable.balance} - ${walletDebit}` })
+          .where(eq(walletsTable.userId, userId));
+      } else {
+        await transaction.insert(walletsTable).values({
+          userId,
+          balance: (Number(user.walletBalance) - walletDebit).toFixed(2),
+        });
+      }
+
+      const [tx] = await transaction.insert(transactionsTable).values({
+        userId,
+        type: "withdrawal",
+        amount: walletDebit.toFixed(2),
+        feeAmount: feeAmount.toFixed(2),
+        status: "pending",
+      }).returning();
+
+      return { kind: "created" as const, tx };
+    });
+
+    if (result.kind === "insufficient") {
+      res.status(400).json({ message: "Insufficient balance", success: false });
+      return;
+    }
+    const { tx } = result;
 
     res.status(201).json({
       id: tx.id,
@@ -107,7 +159,7 @@ router.post("/payment/withdrawal-request", authenticate, async (req, res): Promi
     });
   } catch (err: any) {
     logger.error({ err }, "Withdrawal request error");
-    res.status(500).json({ message: err?.message || "Withdrawal failed", success: false });
+    res.status(500).json({ message: "Withdrawal request failed", success: false });
   }
 });
 

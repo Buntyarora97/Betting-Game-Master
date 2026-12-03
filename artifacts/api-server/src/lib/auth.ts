@@ -1,8 +1,16 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 
-const JWT_SECRET = process.env.SESSION_SECRET || "3batti-secret-key";
-const JWT_REFRESH_SECRET = process.env.SESSION_SECRET + "-refresh" || "3batti-refresh-secret";
+function requireSecret(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`${name} must be configured before the API server can start`);
+  }
+  return value;
+}
+
+const JWT_SECRET = requireSecret("SESSION_SECRET");
+const JWT_REFRESH_SECRET = `${JWT_SECRET}-refresh`;
 
 export function hashPassword(password: string): string {
   return bcrypt.hashSync(password, 10);

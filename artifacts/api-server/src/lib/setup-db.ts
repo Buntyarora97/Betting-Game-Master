@@ -1,6 +1,6 @@
 import { pool } from "@workspace/db";
-import bcrypt from "bcryptjs";
 import { logger } from "./logger";
+import { hashPassword } from "./auth";
 
 export async function setupDatabase(): Promise<void> {
   const client = await pool.connect();
@@ -42,6 +42,7 @@ export async function setupDatabase(): Promise<void> {
         user_id INTEGER NOT NULL,
         type TEXT NOT NULL,
         amount DECIMAL(10,2) NOT NULL,
+        fee_amount DECIMAL(10,2) NOT NULL DEFAULT '0',
         status TEXT NOT NULL DEFAULT 'pending',
         reference_id TEXT,
         screenshot_url TEXT,
@@ -138,20 +139,63 @@ export async function setupDatabase(): Promise<void> {
 
     logger.info("All tables created/verified");
 
-    const existing = await client.query(
+    const bootstrapUsername = process.env.ADMIN_BOOTSTRAP_USERNAME?.trim();
+    const bootstrapPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    if (Boolean(bootstrapUsername) !== Boolean(bootstrapPassword)) {
+      throw new Error("Set both ADMIN_BOOTSTRAP_USERNAME and ADMIN_BOOTSTRAP_PASSWORD to configure the initial admin");
+    }
+    if (
+      bootstrapUsername &&
+      (bootstrapUsername.length < 3 ||
+        bootstrapUsername.length > 64 ||
+        !bootstrapPassword ||
+        bootstrapPassword.length < 12 ||
+        bootstrapPassword.length > 256)
+    ) {
+      throw new Error("Admin bootstrap requires a 3–64 character username and a 12–256 character password");
+    }
+
+    const legacyAdmin = await client.query(
       `SELECT id FROM admin_users WHERE username = $1`,
-      ["Anuj Bishnoi"]
+      ["Anuj Bishnoi"],
     );
 
-    if (existing.rows.length === 0) {
-      const passwordHash = bcrypt.hashSync("Anujbishnoi@#000#@", 10);
-      await client.query(
-        `INSERT INTO admin_users (username, password_hash, role) VALUES ($1, $2, 'super_admin')`,
-        ["Anuj Bishnoi", passwordHash]
+    if (bootstrapUsername && bootstrapPassword) {
+      const existingBootstrapAdmin = await client.query(
+        `SELECT id FROM admin_users WHERE username = $1`,
+        [bootstrapUsername],
       );
-      logger.info("Admin user seeded");
-    } else {
-      logger.info("Admin user already exists");
+      if (
+        existingBootstrapAdmin.rows.length > 0 &&
+        existingBootstrapAdmin.rows[0].id !== legacyAdmin.rows[0]?.id
+      ) {
+        throw new Error("ADMIN_BOOTSTRAP_USERNAME already belongs to another admin");
+      }
+
+      const passwordHash = hashPassword(bootstrapPassword);
+      if (legacyAdmin.rows[0]) {
+        await client.query(
+          `UPDATE admin_users SET username = $1, password_hash = $2, is_active = true, role = 'super_admin' WHERE id = $3`,
+          [bootstrapUsername, passwordHash, legacyAdmin.rows[0].id],
+        );
+      } else if (existingBootstrapAdmin.rows[0]) {
+        await client.query(
+          `UPDATE admin_users SET password_hash = $1, is_active = true, role = 'super_admin' WHERE id = $2`,
+          [passwordHash, existingBootstrapAdmin.rows[0].id],
+        );
+      } else {
+        await client.query(
+          `INSERT INTO admin_users (username, password_hash, role) VALUES ($1, $2, 'super_admin')`,
+          [bootstrapUsername, passwordHash],
+        );
+      }
+      logger.info("Admin bootstrap credentials applied");
+    } else if (legacyAdmin.rows[0]) {
+      await client.query(
+        `UPDATE admin_users SET is_active = false WHERE id = $1`,
+        [legacyAdmin.rows[0].id],
+      );
+      logger.warn("Imported default admin disabled; configure secure bootstrap credentials to restore admin access");
     }
 
     const settingsCount = await client.query(`SELECT COUNT(*) FROM game_settings`);

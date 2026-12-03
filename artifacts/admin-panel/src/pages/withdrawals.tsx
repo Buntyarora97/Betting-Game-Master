@@ -112,7 +112,7 @@ export default function Withdrawals() {
                         <TableCell className="font-mono font-medium text-red-500">
                           <div>-₹{Number(tx.amount).toFixed(2)}</div>
                           <div className="mt-1 text-xs font-normal text-muted-foreground">
-                            If approved: 3% tax ₹{Number(tx.feeAmount || 0).toFixed(2)} · payout ₹{Number(tx.payoutAmount ?? Number(tx.amount) - Number(tx.feeAmount || 0)).toFixed(2)}
+                            If approved: 3% deduction ₹{Number(tx.feeAmount || 0).toFixed(2)} · payout ₹{Number(tx.payoutAmount ?? Number(tx.amount) - Number(tx.feeAmount || 0)).toFixed(2)}
                           </div>
                         </TableCell>
                         <TableCell className="font-mono text-xs">{tx.referenceId || "-"}</TableCell>

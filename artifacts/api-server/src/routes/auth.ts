@@ -210,7 +210,7 @@ router.post("/auth/admin/login", async (req, res): Promise<void> => {
     }
 
     const [admin] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.username, username));
-    if (!admin) {
+    if (!admin || !admin.isActive) {
       res.status(401).json({ message: "Invalid credentials", success: false });
       return;
     }

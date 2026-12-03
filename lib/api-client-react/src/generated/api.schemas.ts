@@ -520,6 +520,11 @@ export type GetGameResultsParams = {
 
 export type GetUserBetsParams = {
   page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
   gameId?: number;
 };
 
@@ -578,3 +583,4 @@ export const GetAnalyticsPeriod = {
 export type GetAuditLogsParams = {
   page?: number;
 };
+

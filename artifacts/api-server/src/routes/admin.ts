@@ -539,31 +539,85 @@ router.put("/admin/deposits/:txId/approve", authenticateAdmin, async (req, res):
   const txId = parseInt(raw, 10);
   const { action, reason } = req.body;
 
-  const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, txId));
-  if (!tx) {
-    res.status(404).json({ message: "Transaction not found", success: false });
+  if (!Number.isInteger(txId) || txId <= 0 || (action !== "approve" && action !== "reject")) {
+    res.status(400).json({ message: "A valid transaction and action are required", success: false });
     return;
   }
 
-  if (action === "approve") {
-    await db.update(transactionsTable).set({ status: "approved" }).where(eq(transactionsTable.id, txId));
+  const outcome = await db.transaction(async (transaction) => {
+    const [tx] = await transaction
+      .select()
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, txId))
+      .for("update");
+    if (!tx) return "not-found" as const;
+    if (tx.type !== "deposit") return "wrong-type" as const;
+    if (tx.status !== "pending") return "already-processed" as const;
 
-    // Credit user wallet
-    const amount = Number(tx.amount);
-    await db.update(usersTable).set({
-      walletBalance: sql`${usersTable.walletBalance} + ${amount}`,
-    }).where(eq(usersTable.id, tx.userId));
+    await transaction
+      .update(transactionsTable)
+      .set({
+        status: action === "approve" ? "approved" : "rejected",
+        ...(action === "reject" ? { reason: typeof reason === "string" ? reason.trim().slice(0, 500) : null } : {}),
+      })
+      .where(and(eq(transactionsTable.id, txId), eq(transactionsTable.status, "pending")));
 
-    await db.update(walletsTable).set({
-      balance: sql`${walletsTable.balance} + ${amount}`,
-      totalDeposited: sql`${walletsTable.totalDeposited} + ${amount}`,
-    }).where(eq(walletsTable.userId, tx.userId));
+    if (action === "approve") {
+      const amount = Number(tx.amount);
+      const [updatedUser] = await transaction
+        .update(usersTable)
+        .set({ walletBalance: sql`${usersTable.walletBalance} + ${amount}` })
+        .where(eq(usersTable.id, tx.userId))
+        .returning({ id: usersTable.id });
 
-    await logAudit(adminId, "approve_deposit", `Deposit ${txId} approved ₹${amount}`, req.ip);
-  } else {
-    await db.update(transactionsTable).set({ status: "rejected", reason }).where(eq(transactionsTable.id, txId));
-    // Refund is not needed as deposit was never credited
-    await logAudit(adminId, "reject_deposit", `Deposit ${txId} rejected: ${reason}`, req.ip);
+      if (!updatedUser) throw new Error("Deposit user no longer exists");
+
+      const [updatedWallet] = await transaction
+        .update(walletsTable)
+        .set({
+          balance: sql`${walletsTable.balance} + ${amount}`,
+          totalDeposited: sql`${walletsTable.totalDeposited} + ${amount}`,
+        })
+        .where(eq(walletsTable.userId, tx.userId))
+        .returning({ id: walletsTable.id });
+
+      if (!updatedWallet) {
+        await transaction.insert(walletsTable).values({
+          userId: tx.userId,
+          balance: amount.toFixed(2),
+          totalDeposited: amount.toFixed(2),
+        });
+      }
+
+      await transaction.insert(auditLogsTable).values({
+        adminId,
+        action: "approve_deposit",
+        details: `Deposit ${txId} approved ₹${amount}`,
+        ipAddress: req.ip,
+      });
+    } else {
+      await transaction.insert(auditLogsTable).values({
+        adminId,
+        action: "reject_deposit",
+        details: `Deposit ${txId} rejected`,
+        ipAddress: req.ip,
+      });
+    }
+
+    return "processed" as const;
+  });
+
+  if (outcome === "not-found") {
+    res.status(404).json({ message: "Transaction not found", success: false });
+    return;
+  }
+  if (outcome === "wrong-type") {
+    res.status(400).json({ message: "This transaction is not a deposit", success: false });
+    return;
+  }
+  if (outcome === "already-processed") {
+    res.status(409).json({ message: "This deposit has already been processed", success: false });
+    return;
   }
 
   res.json({ message: `Deposit ${action}d successfully`, success: true });
@@ -604,7 +658,10 @@ router.get("/admin/withdrawals", authenticateAdmin, async (req, res): Promise<vo
   const [totalResult] = await db
     .select({ count: sql<number>`count(*)` })
     .from(transactionsTable)
-    .where(eq(transactionsTable.type, "withdrawal"));
+    .where(and(
+      eq(transactionsTable.type, "withdrawal"),
+      ...(status ? [eq(transactionsTable.status, status)] : []),
+    ));
 
   res.json({
     transactions: txs.map((t) => ({
@@ -635,40 +692,74 @@ router.put("/admin/withdrawals/:txId/approve", authenticateAdmin, async (req, re
   const txId = parseInt(raw, 10);
   const { action, reason } = req.body;
 
-  const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, txId));
-  if (!tx) {
-    res.status(404).json({ message: "Transaction not found", success: false });
+  if (!Number.isInteger(txId) || txId <= 0 || (action !== "approve" && action !== "reject")) {
+    res.status(400).json({ message: "A valid transaction and action are required", success: false });
     return;
   }
 
-  if (action === "approve") {
-    await db.update(transactionsTable).set({ status: "completed" }).where(eq(transactionsTable.id, txId));
-
-    await db.update(walletsTable).set({
-      totalWithdrawn: sql`${walletsTable.totalWithdrawn} + ${tx.amount}`,
-    }).where(eq(walletsTable.userId, tx.userId));
+  const outcome = await db.transaction(async (transaction) => {
+    const [tx] = await transaction
+      .select()
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, txId))
+      .for("update");
+    if (!tx) return "not-found" as const;
+    if (tx.type !== "withdrawal") return "wrong-type" as const;
+    if (tx.status !== "pending" && tx.status !== "processing") return "already-processed" as const;
 
     const grossAmount = Number(tx.amount);
     const feeAmount = Number(tx.feeAmount);
     const payoutAmount = grossAmount - feeAmount;
-    await logAudit(
-      adminId,
-      "approve_withdrawal",
-      `Withdrawal ${txId} approved: debit ₹${grossAmount}, tax ₹${feeAmount}, payout ₹${payoutAmount}`,
-      req.ip,
-    );
-  } else {
-    // Refund on rejection
-    const amount = Number(tx.amount);
-    await db.update(transactionsTable).set({ status: "rejected", reason }).where(eq(transactionsTable.id, txId));
-    await db.update(usersTable).set({
-      walletBalance: sql`${usersTable.walletBalance} + ${amount}`,
-    }).where(eq(usersTable.id, tx.userId));
-    await db.update(walletsTable).set({
-      balance: sql`${walletsTable.balance} + ${amount}`,
-    }).where(eq(walletsTable.userId, tx.userId));
+    await transaction
+      .update(transactionsTable)
+      .set({
+        status: action === "approve" ? "completed" : "rejected",
+        ...(action === "reject" ? { reason: typeof reason === "string" ? reason.trim().slice(0, 500) : null } : {}),
+      })
+      .where(and(eq(transactionsTable.id, txId), eq(transactionsTable.type, "withdrawal")));
 
-    await logAudit(adminId, "reject_withdrawal", `Withdrawal ${txId} rejected: ${reason}`, req.ip);
+    if (action === "approve") {
+      await transaction
+        .update(walletsTable)
+        .set({ totalWithdrawn: sql`${walletsTable.totalWithdrawn} + ${payoutAmount}` })
+        .where(eq(walletsTable.userId, tx.userId));
+      await transaction.insert(auditLogsTable).values({
+        adminId,
+        action: "approve_withdrawal",
+        details: `Withdrawal ${txId} approved: wallet debit ₹${grossAmount}, deduction ₹${feeAmount}, payout ₹${payoutAmount}`,
+        ipAddress: req.ip,
+      });
+    } else {
+      await transaction
+        .update(usersTable)
+        .set({ walletBalance: sql`${usersTable.walletBalance} + ${grossAmount}` })
+        .where(eq(usersTable.id, tx.userId));
+      await transaction
+        .update(walletsTable)
+        .set({ balance: sql`${walletsTable.balance} + ${grossAmount}` })
+        .where(eq(walletsTable.userId, tx.userId));
+      await transaction.insert(auditLogsTable).values({
+        adminId,
+        action: "reject_withdrawal",
+        details: `Withdrawal ${txId} rejected and ₹${grossAmount} refunded`,
+        ipAddress: req.ip,
+      });
+    }
+
+    return "processed" as const;
+  });
+
+  if (outcome === "not-found") {
+    res.status(404).json({ message: "Transaction not found", success: false });
+    return;
+  }
+  if (outcome === "wrong-type") {
+    res.status(400).json({ message: "This transaction is not a withdrawal", success: false });
+    return;
+  }
+  if (outcome === "already-processed") {
+    res.status(409).json({ message: "This withdrawal has already been processed", success: false });
+    return;
   }
 
   res.json({ message: `Withdrawal ${action}d`, success: true });

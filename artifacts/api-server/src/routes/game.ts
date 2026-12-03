@@ -132,12 +132,16 @@ router.post("/game/place-bet", authenticate, async (req, res): Promise<void> => 
 router.get("/user/bets", authenticate, async (req, res): Promise<void> => {
   try {
     const userId = (req as any).user.id;
-    const { page = "1" } = req.query as any;
-    const pageNum = parseInt(page, 10);
-    const limit = 20;
+    const { page = "1", limit: requestedLimit = "20" } = req.query as any;
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(requestedLimit, 10) || 20));
     const offset = (pageNum - 1) * limit;
 
     const bets = await db.select().from(betsTable).where(eq(betsTable.userId, userId)).orderBy(desc(betsTable.createdAt)).limit(limit).offset(offset);
+    const [totalResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(betsTable)
+      .where(eq(betsTable.userId, userId));
 
     res.json({
       bets: bets.map((b) => ({
@@ -145,8 +149,9 @@ router.get("/user/bets", authenticate, async (req, res): Promise<void> => {
         selection: b.selection, amount: Number(b.amount), potentialWin: Number(b.potentialWin),
         status: b.status, createdAt: b.createdAt,
       })),
-      total: bets.length,
+      total: Number(totalResult?.count || 0),
       page: pageNum,
+      limit,
     });
   } catch (err: any) {
     res.status(500).json({ message: err?.message || "Failed to get bets", success: false });

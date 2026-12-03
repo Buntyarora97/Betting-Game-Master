@@ -288,7 +288,7 @@ export default function WalletScreen() {
                     <Text style={styles.txDate}>{format(new Date(tx.createdAt), "dd MMM, HH:mm")}</Text>
                   {tx.type === "withdrawal" && Number(tx.feeAmount || 0) > 0 && (
                     <Text style={styles.txFee}>
-                      3% tax ₹{Number(tx.feeAmount).toFixed(2)} · payout ₹{Number(tx.payoutAmount ?? Number(tx.amount) - Number(tx.feeAmount)).toFixed(2)}
+                      3% deduction ₹{Number(tx.feeAmount).toFixed(2)} · payout ₹{Number(tx.payoutAmount ?? Number(tx.amount) - Number(tx.feeAmount)).toFixed(2)}
                     </Text>
                   )}
                   </View>
@@ -350,6 +350,7 @@ export default function WalletScreen() {
               <View style={styles.upiCard}>
                 <View style={styles.qrSection}>
                   <Text style={styles.qrScanLabel}>Pay exactly ₹{parsedDepositAmount.toFixed(2)}</Text>
+                  <Text style={styles.upiHint}>Pay to: {upi.displayName || "3 Batti"} · {upi.upiId}</Text>
                   <View style={styles.qrImageWrapper}>
                     <QRCode
                       value={upiPaymentUri}
@@ -368,7 +369,7 @@ export default function WalletScreen() {
                   <Text style={styles.openPayButtonText}>Pay in Paytm / UPI app</Text>
                 </TouchableOpacity>
                 <Text style={styles.upiHint}>
-                  Scan with Paytm or another UPI app. The amount is prefilled. After paying, enter the UTR below; the deposit is credited only after verification.
+                  Scan with a UPI app or open it directly. This QR prefills ₹{parsedDepositAmount.toFixed(2)} where supported. Enter your bank UTR after paying; an admin verifies the transfer before wallet credit. UTR entry alone cannot verify payment.
                 </Text>
               </View>
             )}
@@ -430,7 +431,7 @@ export default function WalletScreen() {
                   <Text style={styles.withdrawBreakdownValue}>₹{(withdrawAmountPaise / 100).toFixed(2)}</Text>
                 </View>
                 <View style={styles.withdrawBreakdownRow}>
-                  <Text style={styles.withdrawBreakdownLabel}>Tax deduction (3%)</Text>
+                  <Text style={styles.withdrawBreakdownLabel}>Deduction (3%)</Text>
                   <Text style={styles.withdrawBreakdownValue}>−₹{withdrawFee.toFixed(2)}</Text>
                 </View>
                 <View style={[styles.withdrawBreakdownRow, styles.withdrawPayoutRow]}>
