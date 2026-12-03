@@ -4,6 +4,8 @@ import {
   useUpdateAdminUser,
   useAdjustUserWallet,
   getGetAdminUserQueryKey,
+  getGetAdminUsersQueryKey,
+  getGetAdminDashboardQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ArrowLeft, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { useState } from "react";
+import { QueryError } from "@/components/query-error";
 
 export default function UserDetail() {
   const [, params] = useRoute("/users/:id");
@@ -32,7 +35,7 @@ export default function UserDetail() {
   const [walletAmount, setWalletAmount] = useState("");
   const [walletReason, setWalletReason] = useState("");
 
-  const { data, isLoading } = useGetAdminUser(userId, {
+  const { data, isLoading, error, refetch, isFetching } = useGetAdminUser(userId, {
     query: { queryKey: getGetAdminUserQueryKey(userId), enabled: !!userId },
   });
 
@@ -49,6 +52,7 @@ export default function UserDetail() {
         onSuccess: () => {
           toast({ title: userDetail.user.isBlocked ? "User unblocked" : "User blocked" });
           queryClient.invalidateQueries({ queryKey: getGetAdminUserQueryKey(userId) });
+          queryClient.invalidateQueries({ queryKey: getGetAdminUsersQueryKey() });
         },
         onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
       }
@@ -56,8 +60,22 @@ export default function UserDetail() {
   };
 
   const handleWalletAdjust = () => {
+    const amount = Number(walletAmount);
+    const currentBalance = Number(userDetail?.wallet?.balance ?? userDetail?.user?.walletBalance ?? 0);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast({ title: "Enter a valid amount", description: "Amount must be greater than ₹0.", variant: "destructive" });
+      return;
+    }
+    if (walletType === "debit" && amount > currentBalance) {
+      toast({ title: "Insufficient wallet balance", variant: "destructive" });
+      return;
+    }
+    if (!walletReason.trim()) {
+      toast({ title: "Add a reason", description: "A reason is required for the audit log.", variant: "destructive" });
+      return;
+    }
     walletMutation.mutate(
-      { userId, data: { type: walletType, amount: parseFloat(walletAmount), reason: walletReason } },
+      { userId, data: { type: walletType, amount, reason: walletReason.trim() } },
       {
         onSuccess: () => {
           toast({ title: "Wallet adjusted successfully" });
@@ -65,6 +83,8 @@ export default function UserDetail() {
           setWalletAmount("");
           setWalletReason("");
           queryClient.invalidateQueries({ queryKey: getGetAdminUserQueryKey(userId) });
+          queryClient.invalidateQueries({ queryKey: getGetAdminUsersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
         },
         onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
       }
@@ -83,6 +103,9 @@ export default function UserDetail() {
   }
 
   if (!userDetail?.user) {
+    if (error) {
+      return <QueryError error={error} title="User details could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />;
+    }
     return <div className="text-destructive">User not found.</div>;
   }
 

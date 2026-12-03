@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Trash2, Edit, CreditCard, Upload, X, ImageIcon } from "lucide-react";
+import { QueryError } from "@/components/query-error";
 
 function QrUploadField({
   value,
@@ -70,7 +71,7 @@ function QrUploadField({
             />
             <div className="flex flex-col gap-2 flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground">QR Code uploaded</p>
-              <p className="text-xs text-muted-foreground">This QR code will be displayed to users in the deposit screen of the app</p>
+              <p className="text-xs text-muted-foreground">Mobile deposits generate an amount-prefilled QR from this UPI ID; this image is retained as a legacy static QR.</p>
               <div className="flex gap-2 mt-1">
                 <Button
                   type="button"
@@ -212,7 +213,7 @@ export default function UpiSettings() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useGetUpiSettings();
+  const { data, isLoading, error, refetch, isFetching } = useGetUpiSettings();
   const createMutation = useCreateUpiSetting();
   const updateMutation = useUpdateUpiSetting();
   const deleteMutation = useDeleteUpiSetting();
@@ -298,6 +299,8 @@ export default function UpiSettings() {
             <Skeleton key={i} className="h-56 w-full" />
           ))}
         </div>
+      ) : error && !data ? (
+        <QueryError error={error} title="UPI settings could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
       ) : settings.length === 0 ? (
         <Card>
           <CardContent className="py-16 text-center">

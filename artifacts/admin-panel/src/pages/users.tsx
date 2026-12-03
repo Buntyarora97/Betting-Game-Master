@@ -4,18 +4,19 @@ import { Link } from "wouter";
 import { format } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Search, Eye, ShieldAlert } from "lucide-react";
+import { Search, Eye } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueryError } from "@/components/query-error";
 
 export default function Users() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
 
-  const { data, isLoading } = useGetAdminUsers(
+  const { data, isLoading, error, refetch, isFetching } = useGetAdminUsers(
     { page, limit: 20, search },
     { query: { queryKey: getGetAdminUsersQueryKey({ page, limit: 20, search }) } }
   );
@@ -55,6 +56,8 @@ export default function Users() {
             <div className="space-y-2">
               {[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
+          ) : error && !data ? (
+            <QueryError error={error} title="Users could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
           ) : !data || data.users.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground">
               No users found.
@@ -76,13 +79,13 @@ export default function Users() {
                   <TableBody>
                     {data.users.map((user) => (
                       <TableRow key={user.id}>
-                        <TableCell className="font-mono text-xs">{user.id.substring(0, 8)}...</TableCell>
+                        <TableCell className="font-mono text-xs">{String(user.id).slice(0, 8)}</TableCell>
                         <TableCell>
-                          <div className="font-medium">{user.phone}</div>
-                          <div className="text-xs text-muted-foreground">{user.username || 'No username'}</div>
+                          <div className="font-medium">{user.mobile}</div>
+                          <div className="text-xs text-muted-foreground">{user.name || "No name"}</div>
                         </TableCell>
                         <TableCell className="font-mono font-medium text-success">
-                          ₹{user.wallet?.balance?.toLocaleString() || 0}
+                          ₹{Number(user.walletBalance ?? 0).toLocaleString()}
                         </TableCell>
                         <TableCell>
                           {user.createdAt ? format(new Date(user.createdAt), "dd MMM yyyy") : '-'}
@@ -95,10 +98,8 @@ export default function Users() {
                           )}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Link href={`/users/${user.id}`}>
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                          <Link href={`/users/${user.id}`} aria-label={`View ${user.name || "user"}`} className={buttonVariants({ variant: "ghost", size: "sm", className: "h-8 w-8 p-0 no-underline" })}>
                               <Eye className="h-4 w-4" />
-                            </Button>
                           </Link>
                         </TableCell>
                       </TableRow>

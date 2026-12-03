@@ -4,6 +4,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { QueryError } from "@/components/query-error";
+import { buttonVariants } from "@/components/ui/button";
+import { Link } from "wouter";
+import { ArrowLeft } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
   PieChart, Pie, Legend,
@@ -20,7 +24,7 @@ const PERIODS = ["today", "week", "month"] as const;
 export default function Analytics() {
   const [period, setPeriod] = useState<"today" | "week" | "month">("today");
 
-  const { data, isLoading } = useGetAnalytics(
+  const { data, isLoading, error, refetch, isFetching } = useGetAnalytics(
     { period },
     { query: { queryKey: getGetAnalyticsQueryKey({ period }) } }
   );
@@ -34,7 +38,13 @@ export default function Analytics() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Analytics</h2>
+        <div className="flex items-center gap-3">
+          <Link href="/dashboard" className={buttonVariants({ variant: "outline", size: "sm", className: "no-underline" })}>
+            <ArrowLeft className="h-4 w-4" />
+            Dashboard
+          </Link>
+          <h2 className="text-3xl font-bold tracking-tight">Analytics</h2>
+        </div>
         <div className="flex gap-2">
           {PERIODS.map((p) => (
             <Button
@@ -54,8 +64,11 @@ export default function Analytics() {
         <div className="grid gap-4 md:grid-cols-3">
           {[1,2,3].map(i => <Skeleton key={i} className="h-28 w-full" />)}
         </div>
+      ) : error && !data ? (
+        <QueryError error={error} title="Analytics could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
       ) : (
         <>
+          {error && <QueryError error={error} title="Showing saved analytics; refresh failed" onRetry={() => void refetch()} retrying={isFetching} />}
           <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardHeader className="pb-2">

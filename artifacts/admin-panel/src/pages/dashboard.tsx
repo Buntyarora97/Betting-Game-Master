@@ -1,7 +1,8 @@
 import { useGetAdminDashboard } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Link } from "wouter";
+import { QueryError } from "@/components/query-error";
 import { 
   Users, 
   Wallet, 
@@ -23,7 +24,7 @@ import {
 } from "recharts";
 
 export default function Dashboard() {
-  const { data: dashboard, isLoading, error } = useGetAdminDashboard();
+  const { data: dashboard, isLoading, error, refetch, isFetching } = useGetAdminDashboard();
 
   if (isLoading) {
     return (
@@ -36,8 +37,8 @@ export default function Dashboard() {
     );
   }
 
-  if (error || !dashboard) {
-    return <div className="text-destructive">Failed to load dashboard data</div>;
+  if (!dashboard) {
+    return <QueryError error={error} title="Dashboard data could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />;
   }
 
   return (
@@ -47,23 +48,21 @@ export default function Dashboard() {
         
         <div className="flex items-center gap-4">
           {dashboard.pendingDeposits > 0 && (
-            <Link href="/deposits">
-              <Button variant="destructive" className="bg-warning text-warning-foreground hover:bg-warning/90 gap-2">
+            <Link href="/deposits" className={buttonVariants({ variant: "destructive", className: "bg-warning text-warning-foreground hover:bg-warning/90 gap-2 no-underline" })}>
                 <ArrowDownToLine className="w-4 h-4" />
                 {dashboard.pendingDeposits} Pending Deposits
-              </Button>
             </Link>
           )}
           {dashboard.pendingWithdrawals > 0 && (
-            <Link href="/withdrawals">
-              <Button variant="destructive" className="gap-2">
+            <Link href="/withdrawals" className={buttonVariants({ variant: "destructive", className: "gap-2 no-underline" })}>
                 <ArrowUpFromLine className="w-4 h-4" />
                 {dashboard.pendingWithdrawals} Pending Withdrawals
-              </Button>
             </Link>
           )}
         </div>
       </div>
+
+      {error && <QueryError error={error} title="Showing saved dashboard data; refresh failed" onRetry={() => void refetch()} retrying={isFetching} />}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
@@ -146,23 +145,17 @@ export default function Dashboard() {
             <CardTitle>Quick Actions</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <Link href="/games">
-              <Button className="w-full justify-start h-14 text-lg" variant="outline">
+            <Link href="/games" className={buttonVariants({ className: "w-full justify-start h-14 text-lg no-underline", variant: "outline" })}>
                 <Activity className="mr-2 h-5 w-5 text-primary" />
                 Monitor Live Game
-              </Button>
             </Link>
-            <Link href="/users">
-              <Button className="w-full justify-start h-14 text-lg" variant="outline">
+            <Link href="/users" className={buttonVariants({ className: "w-full justify-start h-14 text-lg no-underline", variant: "outline" })}>
                 <Users className="mr-2 h-5 w-5 text-muted-foreground" />
                 Manage Users
-              </Button>
             </Link>
-            <Link href="/game-settings">
-              <Button className="w-full justify-start h-14 text-lg" variant="outline">
+            <Link href="/game-settings" className={buttonVariants({ className: "w-full justify-start h-14 text-lg no-underline", variant: "outline" })}>
                 <Settings className="mr-2 h-5 w-5 text-muted-foreground" />
                 Game Settings
-              </Button>
             </Link>
           </CardContent>
         </Card>

@@ -12,19 +12,34 @@ router.post("/payment/deposit-request", authenticate, async (req, res): Promise<
   try {
     const userId = (req as any).user.id;
     const { amount, referenceId, screenshotUrl } = req.body;
+    const parsedAmount = Number(amount);
+    const amountText = String(amount);
 
-    if (!amount || amount < 100) {
-      res.status(400).json({ message: "Minimum deposit is ₹100", success: false });
+    if (
+      !Number.isFinite(parsedAmount) ||
+      parsedAmount < 1 ||
+      parsedAmount > 99_999_999.99 ||
+      !/^\d+(?:\.\d{1,2})?$/.test(amountText)
+    ) {
+      res.status(400).json({
+        message: "Enter a deposit amount from ₹1 to ₹99,999,999.99 with up to two decimal places",
+        success: false,
+      });
       return;
     }
 
-    if (!referenceId) {
+    if (typeof referenceId !== "string" || !referenceId.trim()) {
       res.status(400).json({ message: "UTR/Reference ID is required", success: false });
       return;
     }
 
     const [tx] = await db.insert(transactionsTable).values({
-      userId, type: "deposit", amount: String(amount), status: "pending", referenceId, screenshotUrl,
+      userId,
+      type: "deposit",
+      amount: parsedAmount.toFixed(2),
+      status: "pending",
+      referenceId: referenceId.trim(),
+      screenshotUrl,
     }).returning();
 
     res.status(201).json({
@@ -41,10 +56,19 @@ router.post("/payment/deposit-request", authenticate, async (req, res): Promise<
 router.post("/payment/withdrawal-request", authenticate, async (req, res): Promise<void> => {
   try {
     const userId = (req as any).user.id;
-    const { amount } = req.body;
+    const rawAmount = req.body?.amount;
+    const amount = Number(rawAmount);
 
-    if (!amount || amount < 100) {
-      res.status(400).json({ message: "Minimum withdrawal is ₹100", success: false });
+    if (
+      !Number.isFinite(amount) ||
+      amount < 100 ||
+      amount > 99_999_999.99 ||
+      !/^\d+(?:\.\d{1,2})?$/.test(String(rawAmount))
+    ) {
+      res.status(400).json({
+        message: "Enter a withdrawal amount from ₹100 with up to two decimal places",
+        success: false,
+      });
       return;
     }
 
@@ -54,16 +78,32 @@ router.post("/payment/withdrawal-request", authenticate, async (req, res): Promi
       return;
     }
 
-    await db.update(usersTable).set({ walletBalance: sql`${usersTable.walletBalance} - ${amount}` }).where(eq(usersTable.id, userId));
-    await db.update(walletsTable).set({ balance: sql`${walletsTable.balance} - ${amount}` }).where(eq(walletsTable.userId, userId));
+    const amountPaise = Math.round(amount * 100);
+    const feePaise = Math.round((amountPaise * 3) / 100);
+    const walletDebit = amountPaise / 100;
+    const feeAmount = feePaise / 100;
+    const payoutAmount = (amountPaise - feePaise) / 100;
+
+    await db.update(usersTable).set({ walletBalance: sql`${usersTable.walletBalance} - ${walletDebit}` }).where(eq(usersTable.id, userId));
+    await db.update(walletsTable).set({ balance: sql`${walletsTable.balance} - ${walletDebit}` }).where(eq(walletsTable.userId, userId));
 
     const [tx] = await db.insert(transactionsTable).values({
-      userId, type: "withdrawal", amount: String(amount), status: "pending",
+      userId,
+      type: "withdrawal",
+      amount: walletDebit.toFixed(2),
+      feeAmount: feeAmount.toFixed(2),
+      status: "pending",
     }).returning();
 
     res.status(201).json({
-      id: tx.id, userId: tx.userId, type: tx.type, amount: Number(tx.amount),
-      status: tx.status, createdAt: tx.createdAt,
+      id: tx.id,
+      userId: tx.userId,
+      type: tx.type,
+      amount: Number(tx.amount),
+      feeAmount: Number(tx.feeAmount),
+      payoutAmount,
+      status: tx.status,
+      createdAt: tx.createdAt,
     });
   } catch (err: any) {
     logger.error({ err }, "Withdrawal request error");
@@ -78,7 +118,7 @@ router.get("/payment/upi-details", authenticate, async (req, res): Promise<void>
     const activeUpis = await db.select().from(upiSettingsTable).where(eq(upiSettingsTable.isActive, true)).orderBy(upiSettingsTable.displayOrder);
 
     if (activeUpis.length === 0) {
-      res.json({ upiId: "payments@3batti", qrImageUrl: null, displayName: "3 Batti Payments" });
+      res.json({ upiId: null, qrImageUrl: null, displayName: "3 Batti Payments" });
       return;
     }
 
@@ -86,7 +126,7 @@ router.get("/payment/upi-details", authenticate, async (req, res): Promise<void>
     res.json({
       upiId: assignedUpi.upiId,
       qrImageUrl: assignedUpi.qrImageUrl,
-      displayName: `3 Batti - ${assignedUpi.upiId}`,
+      displayName: "3 Batti Payments",
     });
   } catch (err: any) {
     res.status(500).json({ message: err?.message || "Failed", success: false });

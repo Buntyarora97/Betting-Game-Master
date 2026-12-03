@@ -52,6 +52,7 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
-    "date-fns": "^3.6.0"
+    "date-fns": "^3.6.0",
+    "react-native-qrcode-svg": "6.3.55"
   }
 }

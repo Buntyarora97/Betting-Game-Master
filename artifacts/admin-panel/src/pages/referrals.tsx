@@ -4,9 +4,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { Users, DollarSign, Network } from "lucide-react";
+import { QueryError } from "@/components/query-error";
 
 export default function Referrals() {
-  const { data, isLoading } = useGetAdminReferrals();
+  const { data, isLoading, error, refetch, isFetching } = useGetAdminReferrals();
 
   if (isLoading) {
     return (
@@ -16,6 +17,15 @@ export default function Referrals() {
           {[1,2,3].map(i => <Skeleton key={i} className="h-28 w-full" />)}
         </div>
         <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="space-y-6">
+        <h2 className="text-3xl font-bold tracking-tight">Referral Management</h2>
+        <QueryError error={error} title="Referral data could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import { useGetAdminDeposits, useApproveDeposit, getGetAdminDepositsQueryKey } from "@workspace/api-client-react";
+import { useGetAdminDeposits, useApproveDeposit, getGetAdminDepositsQueryKey, getGetAdminDashboardQueryKey } from "@workspace/api-client-react";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Check, X, Clock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueryError } from "@/components/query-error";
 
 export default function Deposits() {
   const [page, setPage] = useState(1);
@@ -19,7 +20,7 @@ export default function Deposits() {
 
   const qParams = { page, limit: 20, status: status === "all" ? undefined : status };
 
-  const { data, isLoading } = useGetAdminDeposits(qParams, {
+  const { data, isLoading, error, refetch, isFetching } = useGetAdminDeposits(qParams, {
     query: { queryKey: getGetAdminDepositsQueryKey(qParams) },
   });
 
@@ -32,9 +33,10 @@ export default function Deposits() {
         onSuccess: () => {
           toast({
             title: "Success",
-            description: `Deposit ${action}d successfully`,
+            description: action === "approve" ? "Deposit approved successfully" : "Deposit rejected successfully",
           });
-          queryClient.invalidateQueries({ queryKey: getGetAdminDepositsQueryKey(qParams) });
+          queryClient.invalidateQueries({ queryKey: getGetAdminDepositsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
         },
         onError: (err: any) => {
           toast({
@@ -58,7 +60,7 @@ export default function Deposits() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-4">
           <CardTitle>Requests</CardTitle>
-          <Select value={status} onValueChange={setStatus}>
+          <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
@@ -75,6 +77,8 @@ export default function Deposits() {
             <div className="space-y-2">
               {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
+          ) : error && !data ? (
+            <QueryError error={error} title="Deposit requests could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
           ) : transactions.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground flex flex-col items-center">
               <Clock className="h-10 w-10 mb-3 text-muted-foreground/50" />

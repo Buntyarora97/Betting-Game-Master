@@ -92,6 +92,7 @@ router.get("/user/transactions", authenticate, async (req, res): Promise<void> =
     res.json({
       transactions: txs.map((t) => ({
         id: t.id, userId: t.userId, type: t.type, amount: Number(t.amount),
+        feeAmount: Number(t.feeAmount), payoutAmount: Number(t.amount) - Number(t.feeAmount),
         status: t.status, referenceId: t.referenceId, screenshotUrl: t.screenshotUrl,
         reason: t.reason, createdAt: t.createdAt,
       })),

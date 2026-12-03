@@ -1,4 +1,4 @@
-import { useGetAdminWithdrawals, useApproveWithdrawal, getGetAdminWithdrawalsQueryKey } from "@workspace/api-client-react";
+import { useGetAdminWithdrawals, useApproveWithdrawal, getGetAdminWithdrawalsQueryKey, getGetAdminDashboardQueryKey } from "@workspace/api-client-react";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Check, X, Clock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueryError } from "@/components/query-error";
 
 export default function Withdrawals() {
   const [page, setPage] = useState(1);
@@ -19,7 +20,7 @@ export default function Withdrawals() {
 
   const qParams = { page, limit: 20, status: status === "all" ? undefined : status };
 
-  const { data, isLoading } = useGetAdminWithdrawals(qParams, {
+  const { data, isLoading, error, refetch, isFetching } = useGetAdminWithdrawals(qParams, {
     query: { queryKey: getGetAdminWithdrawalsQueryKey(qParams) },
   });
 
@@ -32,9 +33,10 @@ export default function Withdrawals() {
         onSuccess: () => {
           toast({
             title: "Success",
-            description: `Withdrawal ${action}d successfully`,
+            description: action === "approve" ? "Withdrawal approved successfully" : "Withdrawal rejected successfully",
           });
-          queryClient.invalidateQueries({ queryKey: getGetAdminWithdrawalsQueryKey(qParams) });
+          queryClient.invalidateQueries({ queryKey: getGetAdminWithdrawalsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
         },
         onError: (err: any) => {
           toast({
@@ -58,7 +60,7 @@ export default function Withdrawals() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-4">
           <CardTitle>Requests</CardTitle>
-          <Select value={status} onValueChange={setStatus}>
+          <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
@@ -76,6 +78,8 @@ export default function Withdrawals() {
             <div className="space-y-2">
               {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
+          ) : error && !data ? (
+            <QueryError error={error} title="Withdrawal requests could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
           ) : transactions.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground flex flex-col items-center">
               <Clock className="h-10 w-10 mb-3 text-muted-foreground/50" />
@@ -89,7 +93,7 @@ export default function Withdrawals() {
                     <TableRow>
                       <TableHead>Date</TableHead>
                       <TableHead>User</TableHead>
-                      <TableHead>Amount</TableHead>
+                      <TableHead>Wallet debit / payout</TableHead>
                       <TableHead>Reference</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -106,7 +110,10 @@ export default function Withdrawals() {
                           <div className="text-xs text-muted-foreground">#{tx.userId}</div>
                         </TableCell>
                         <TableCell className="font-mono font-medium text-red-500">
-                          -₹{Number(tx.amount).toLocaleString()}
+                          <div>-₹{Number(tx.amount).toFixed(2)}</div>
+                          <div className="mt-1 text-xs font-normal text-muted-foreground">
+                            If approved: 3% tax ₹{Number(tx.feeAmount || 0).toFixed(2)} · payout ₹{Number(tx.payoutAmount ?? Number(tx.amount) - Number(tx.feeAmount || 0)).toFixed(2)}
+                          </div>
                         </TableCell>
                         <TableCell className="font-mono text-xs">{tx.referenceId || "-"}</TableCell>
                         <TableCell>

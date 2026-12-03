@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { ShieldAlert } from "lucide-react";
+import { QueryError } from "@/components/query-error";
 
 const ACTION_COLORS: Record<string, string> = {
   approve_deposit: "default",
@@ -25,7 +26,7 @@ const ACTION_COLORS: Record<string, string> = {
 export default function AuditLogs() {
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useGetAuditLogs(
+  const { data, isLoading, error, refetch, isFetching } = useGetAuditLogs(
     { page, limit: 50 },
     { query: { queryKey: getGetAuditLogsQueryKey({ page, limit: 50 }) } }
   );
@@ -46,6 +47,8 @@ export default function AuditLogs() {
         <CardContent>
           {isLoading ? (
             <div className="space-y-2">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : error && !data ? (
+            <QueryError error={error} title="Audit logs could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
           ) : logs.length === 0 ? (
             <div className="text-center py-16 text-muted-foreground">No audit logs yet.</div>
           ) : (

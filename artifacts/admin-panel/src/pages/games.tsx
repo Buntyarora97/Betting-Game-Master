@@ -1,5 +1,12 @@
-import { useState } from "react";
-import { useGetAdminGames, useGetLiveBets, useDeclareResult, getGetAdminGamesQueryKey } from "@workspace/api-client-react";
+import { useEffect, useState } from "react";
+import {
+  useGetAdminGames,
+  useGetLiveBets,
+  useDeclareResult,
+  getGetAdminGamesQueryKey,
+  getGetLiveBetsQueryKey,
+  getGetAdminDashboardQueryKey,
+} from "@workspace/api-client-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { QueryError } from "@/components/query-error";
 
 const COLOR_MAP: Record<string, string> = {
   red: "#D32F2F",
@@ -31,7 +39,10 @@ async function fetchPreset() {
   const res = await fetch(`${API_BASE}/api/admin/games/preset-result`, {
     headers: { Authorization: `Bearer ${localStorage.getItem("admin_token")}` },
   });
-  if (!res.ok) throw new Error("Failed to fetch preset");
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Failed to fetch preset (${res.status})`);
+  }
   return res.json() as Promise<{ presetColor: string | null; presetNumber: number | null; currentGameId: number | null }>;
 }
 
@@ -41,7 +52,10 @@ async function savePreset(data: { presetColor: string; presetNumber: number }, t
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error("Failed to save preset");
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Failed to save preset (${res.status})`);
+  }
   return res.json();
 }
 
@@ -50,7 +64,10 @@ async function openGame(token: string) {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error("Failed to open game");
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Failed to open game (${res.status})`);
+  }
   return res.json() as Promise<{ id: number; scheduledAt: string; status: string }>;
 }
 
@@ -63,50 +80,63 @@ export default function Games() {
 
   const [presetColor, setPresetColor] = useState("red");
   const [presetNumber, setPresetNumber] = useState(0);
+  const [presetDirty, setPresetDirty] = useState(false);
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const token = localStorage.getItem("admin_token") || "";
 
-  const { data: games, isLoading } = useGetAdminGames(
+  const { data: games, isLoading, error: gamesError, refetch: refetchGames, isFetching: gamesFetching } = useGetAdminGames(
     { page, limit: 20 },
     { query: { queryKey: getGetAdminGamesQueryKey({ page, limit: 20 }) } }
   );
 
-  const { data: liveBets, isLoading: liveBetsLoading } = useGetLiveBets({
+  const { data: liveBets, isLoading: liveBetsLoading, error: liveBetsError, refetch: refetchLiveBets, isFetching: liveBetsFetching } = useGetLiveBets({
     query: { refetchInterval: 5000 },
   });
 
-  const { data: preset, isLoading: presetLoading } = useQuery({
+  const { data: preset, isLoading: presetLoading, error: presetError, refetch: refetchPreset, isFetching: presetFetching } = useQuery({
     queryKey: ["preset-result"],
     queryFn: fetchPreset,
     refetchInterval: 10000,
-    select: (data) => {
-      if (data.presetColor) setPresetColor(data.presetColor);
-      if (data.presetNumber !== null) setPresetNumber(data.presetNumber);
-      return data;
-    },
   });
+
+  useEffect(() => {
+    if (preset && !presetDirty) {
+      setPresetColor(preset.presetColor || "red");
+      setPresetNumber(preset.presetNumber ?? 0);
+    }
+  }, [preset, presetDirty]);
 
   const presetMutation = useMutation({
     mutationFn: (data: { presetColor: string; presetNumber: number }) => savePreset(data, token),
     onSuccess: () => {
       toast({ title: "Preset saved", description: `Next result set to ${presetColor} #${presetNumber}` });
+      queryClient.setQueryData(["preset-result"], (current: any) => ({
+        ...current,
+        presetColor,
+        presetNumber,
+      }));
+      setPresetDirty(false);
       queryClient.invalidateQueries({ queryKey: ["preset-result"] });
     },
-    onError: () => toast({ title: "Failed to save preset", variant: "destructive" }),
+    onError: (error: any) =>
+      toast({ title: "Failed to save preset", description: error?.message || "Try again.", variant: "destructive" }),
   });
 
   const openGameMutation = useMutation({
     mutationFn: () => openGame(token),
     onSuccess: (data) => {
       toast({ title: "Game opened!", description: `Game #${data.id} is now LIVE — users can place bets` });
-      queryClient.invalidateQueries({ queryKey: getGetAdminGamesQueryKey({ page, limit: 20 }) });
+      queryClient.invalidateQueries({ queryKey: getGetAdminGamesQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetLiveBetsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
       queryClient.invalidateQueries({ queryKey: ["preset-result"] });
       setSelectedGameId(data.id);
     },
-    onError: () => toast({ title: "Failed to open game", variant: "destructive" }),
+    onError: (error: any) =>
+      toast({ title: "Failed to open game", description: error?.message || "Try again.", variant: "destructive" }),
   });
 
   const declareMutation = useDeclareResult();
@@ -135,7 +165,9 @@ export default function Games() {
         onSuccess: () => {
           toast({ title: "Result declared successfully", description: `${winningColor} #${winningNumber} — winnings distributed` });
           setDeclareOpen(false);
-          queryClient.invalidateQueries({ queryKey: getGetAdminGamesQueryKey({ page, limit: 20 }) });
+          queryClient.invalidateQueries({ queryKey: getGetAdminGamesQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetLiveBetsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
           queryClient.invalidateQueries({ queryKey: ["preset-result"] });
         },
         onError: (e: any) => toast({ title: "Error declaring result", description: e.message, variant: "destructive" }),
@@ -214,6 +246,7 @@ export default function Games() {
                   {["red", "yellow", "green"].map((c) => (
                     <button
                       key={c}
+                      type="button"
                       onClick={() => setWinningColor(c)}
                       className="rounded-lg border-2 py-3 capitalize font-semibold transition-all"
                       style={{
@@ -233,6 +266,7 @@ export default function Games() {
                   {Array.from({ length: 10 }, (_, i) => (
                     <button
                       key={i}
+                      type="button"
                       onClick={() => setWinningNumber(String(i))}
                       className="rounded-lg border-2 py-2 text-center font-bold text-lg transition-all"
                       style={{
@@ -259,6 +293,10 @@ export default function Games() {
         </Dialog>
         </div>
       </div>
+
+      {gamesError && <QueryError error={gamesError} title="Game history could not be loaded" onRetry={() => void refetchGames()} retrying={gamesFetching} />}
+      {liveBetsError && <QueryError error={liveBetsError} title="Live bet data could not be loaded" onRetry={() => void refetchLiveBets()} retrying={liveBetsFetching} />}
+      {presetError && <QueryError error={presetError} title="Next-result settings could not be loaded" onRetry={() => void refetchPreset()} retrying={presetFetching} />}
 
       {/* Next Result Controller */}
       <Card className="border-2 border-primary/20">
@@ -298,7 +336,11 @@ export default function Games() {
                 {["red", "yellow", "green"].map((c) => (
                   <button
                     key={c}
-                    onClick={() => setPresetColor(c)}
+                    type="button"
+                    onClick={() => {
+                      setPresetDirty(true);
+                      setPresetColor(c);
+                    }}
                     className="rounded-xl border-2 py-3 capitalize font-semibold transition-all text-sm"
                     style={{
                       borderColor: presetColor === c ? COLOR_MAP[c] : "transparent",
@@ -319,7 +361,11 @@ export default function Games() {
                 {Array.from({ length: 10 }, (_, i) => (
                   <button
                     key={i}
-                    onClick={() => setPresetNumber(i)}
+                    type="button"
+                    onClick={() => {
+                      setPresetDirty(true);
+                      setPresetNumber(i);
+                    }}
                     className="rounded-xl border-2 py-2 text-center font-bold text-lg transition-all"
                     style={{
                       borderColor: presetNumber === i ? "#6366f1" : "transparent",
@@ -446,6 +492,8 @@ export default function Games() {
         <CardContent>
           {isLoading ? (
             <div className="space-y-2">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : gamesError && !games ? (
+            <QueryError error={gamesError} title="Game history could not be loaded" onRetry={() => void refetchGames()} retrying={gamesFetching} />
           ) : (
             <>
               <Table>

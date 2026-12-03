@@ -7,6 +7,7 @@ export const transactionsTable = pgTable("transactions", {
   userId: integer("user_id").notNull(),
   type: text("type").notNull(), // deposit, withdrawal, bet, win, referral, bonus
   amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  feeAmount: decimal("fee_amount", { precision: 10, scale: 2 }).notNull().default("0"),
   status: text("status").notNull().default("pending"), // pending, approved, rejected, processing, completed
   referenceId: text("reference_id"),
   screenshotUrl: text("screenshot_url"),

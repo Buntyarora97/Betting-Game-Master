@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import { 
   LayoutDashboard, 
@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { buttonVariants, Button } from "@/components/ui/button";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -47,19 +47,20 @@ export function Sidebar() {
         {navItems.map((item) => {
           const isActive = location === item.href || location.startsWith(item.href + "/");
           return (
-            <Link key={item.href} href={item.href} className="block">
-              <Button
-                variant="ghost"
-                className={cn(
-                  "w-full justify-start gap-3 rounded-md px-3 h-10 font-medium",
-                  isActive 
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                )}
-              >
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                "w-full justify-start gap-3 rounded-md px-3 h-10 font-medium no-underline",
+                isActive
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+              )}
+            >
                 <item.icon className="w-4 h-4" />
                 {item.label}
-              </Button>
             </Link>
           );
         })}
@@ -80,10 +81,17 @@ export function Sidebar() {
 }
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
+  const [location] = useLocation();
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [location]);
+
   return (
     <div className="min-h-screen bg-background flex">
       <Sidebar />
-      <main className="flex-1 ml-64 p-8 overflow-y-auto h-screen">
+      <main ref={mainRef} className="flex-1 ml-64 p-8 overflow-y-auto h-screen">
         <div className="max-w-6xl mx-auto">
           {children}
         </div>

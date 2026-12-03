@@ -12,7 +12,7 @@ import {
   referralEarningsTable,
   gameSettingsTable,
 } from "@workspace/db";
-import { eq, desc, sql, like, and, gte, lte } from "drizzle-orm";
+import { eq, desc, sql, like, and, gte, lte, or } from "drizzle-orm";
 import { authenticateAdmin } from "../middlewares/authenticate.js";
 
 const router = Router();
@@ -115,19 +115,29 @@ router.get("/admin/dashboard", authenticateAdmin, async (req, res): Promise<void
 // GET /admin/users
 router.get("/admin/users", authenticateAdmin, async (req, res): Promise<void> => {
   const { search, page = "1", limit = "20" } = req.query as any;
-  const pageNum = parseInt(page, 10);
-  const limitNum = parseInt(limit, 10);
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
   const offset = (pageNum - 1) * limitNum;
-
-  let query = db.select().from(usersTable);
+  const searchTerm = typeof search === "string" ? search.trim() : "";
+  const escapedSearch = searchTerm.replace(/[\\%_]/g, "\\$&");
+  const searchFilter = searchTerm
+    ? or(
+        like(usersTable.name, `%${escapedSearch}%`),
+        like(usersTable.mobile, `%${escapedSearch}%`),
+      )
+    : undefined;
   const users = await db
     .select()
     .from(usersTable)
+    .where(searchFilter)
     .orderBy(desc(usersTable.createdAt))
     .limit(limitNum)
     .offset(offset);
 
-  const [totalResult] = await db.select({ count: sql<number>`count(*)` }).from(usersTable);
+  const [totalResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(usersTable)
+    .where(searchFilter);
 
   res.json({
     users: users.map((u) => ({
@@ -572,6 +582,7 @@ router.get("/admin/withdrawals", authenticateAdmin, async (req, res): Promise<vo
       userId: transactionsTable.userId,
       type: transactionsTable.type,
       amount: transactionsTable.amount,
+      feeAmount: transactionsTable.feeAmount,
       status: transactionsTable.status,
       referenceId: transactionsTable.referenceId,
       screenshotUrl: transactionsTable.screenshotUrl,
@@ -601,6 +612,8 @@ router.get("/admin/withdrawals", authenticateAdmin, async (req, res): Promise<vo
       userId: t.userId,
       type: t.type,
       amount: Number(t.amount),
+      feeAmount: Number(t.feeAmount),
+      payoutAmount: Number(t.amount) - Number(t.feeAmount),
       status: t.status,
       referenceId: t.referenceId,
       screenshotUrl: t.screenshotUrl,
@@ -635,7 +648,15 @@ router.put("/admin/withdrawals/:txId/approve", authenticateAdmin, async (req, re
       totalWithdrawn: sql`${walletsTable.totalWithdrawn} + ${tx.amount}`,
     }).where(eq(walletsTable.userId, tx.userId));
 
-    await logAudit(adminId, "approve_withdrawal", `Withdrawal ${txId} approved ₹${tx.amount}`, req.ip);
+    const grossAmount = Number(tx.amount);
+    const feeAmount = Number(tx.feeAmount);
+    const payoutAmount = grossAmount - feeAmount;
+    await logAudit(
+      adminId,
+      "approve_withdrawal",
+      `Withdrawal ${txId} approved: debit ₹${grossAmount}, tax ₹${feeAmount}, payout ₹${payoutAmount}`,
+      req.ip,
+    );
   } else {
     // Refund on rejection
     const amount = Number(tx.amount);

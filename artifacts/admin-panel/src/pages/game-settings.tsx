@@ -8,9 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Settings } from "lucide-react";
+import { QueryError } from "@/components/query-error";
 
 export default function GameSettings() {
-  const { data, isLoading } = useGetGameSettings();
+  const { data, isLoading, error, refetch, isFetching } = useGetGameSettings();
   const updateMutation = useUpdateGameSettings();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -51,6 +52,22 @@ export default function GameSettings() {
 
   const handleSave = () => {
     const numeric = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, parseFloat(v)]));
+    if (Object.values(numeric).some((value) => !Number.isFinite(value) || value < 0)) {
+      toast({
+        title: "Check the settings values",
+        description: "Enter valid numbers that are zero or higher in every field.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (numeric.minBetAmount > numeric.maxBetAmount || numeric.bettingWindowMinutes === 0) {
+      toast({
+        title: "Check the betting limits",
+        description: "Maximum bet must be at least the minimum, and the betting window must be greater than zero.",
+        variant: "destructive",
+      });
+      return;
+    }
     updateMutation.mutate({ data: numeric }, {
       onSuccess: () => {
         toast({ title: "Game settings saved successfully" });
@@ -83,6 +100,8 @@ export default function GameSettings() {
 
       {isLoading ? (
         <div className="space-y-4">{[1,2,3].map(i => <Skeleton key={i} className="h-20 w-full" />)}</div>
+      ) : error && !data ? (
+        <QueryError error={error} title="Game settings could not be loaded" onRetry={() => void refetch()} retrying={isFetching} />
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
           <Card>

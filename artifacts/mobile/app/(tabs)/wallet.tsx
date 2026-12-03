@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -9,9 +9,10 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
-  Image,
+  Linking,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import QRCode from "react-native-qrcode-svg";
 import {
   useGetWallet,
   useGetTransactions,
@@ -25,6 +26,27 @@ import * as Haptics from "expo-haptics";
 import { format } from "date-fns";
 
 type TabType = "overview" | "deposit" | "withdraw";
+const MIN_DEPOSIT_AMOUNT = 1;
+const MAX_DEPOSIT_AMOUNT = 99_999_999.99;
+const WITHDRAWAL_TAX_RATE_PERCENT = 3;
+
+function createUpiPaymentUri(
+  upiId: string,
+  displayName: string,
+  amount: number,
+  reference: string,
+) {
+  const params = new URLSearchParams({
+    pa: upiId,
+    pn: displayName,
+    am: amount.toFixed(2),
+    cu: "INR",
+    tn: `3 Batti deposit ${reference}`,
+    tr: reference,
+  });
+
+  return `upi://pay?${params.toString()}`;
+}
 
 const TX_ICONS: Record<string, string> = {
   deposit: "↑",
@@ -51,10 +73,15 @@ export default function WalletScreen() {
   const [depositAmount, setDepositAmount] = useState("");
   const [depositRef, setDepositRef] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [qrReference, setQrReference] = useState("");
 
   const { data: walletData, refetch: refetchWallet } = useGetWallet({ query: { enabled: isAuthenticated } });
   const { data: txData, refetch: refetchTx } = useGetTransactions({ page: 1, limit: 20 }, { query: { enabled: isAuthenticated } });
-  const { data: upiData } = useGetUpiDetails({ query: { enabled: isAuthenticated && tab === "deposit" } });
+  const {
+    data: upiData,
+    isLoading: isUpiLoading,
+    error: upiError,
+  } = useGetUpiDetails({ query: { enabled: isAuthenticated && tab === "deposit" } });
 
   const depositMutation = useCreateDepositRequest();
   const withdrawMutation = useCreateWithdrawalRequest();
@@ -62,6 +89,33 @@ export default function WalletScreen() {
   const wallet = walletData as any;
   const txs = (txData as any)?.transactions || [];
   const upi = upiData as any;
+  const normalizedDepositAmount = depositAmount.trim();
+  const parsedDepositAmount = Number(normalizedDepositAmount);
+  const isDepositAmountValid =
+    /^\d+(?:\.\d{1,2})?$/.test(normalizedDepositAmount) &&
+    Number.isFinite(parsedDepositAmount) &&
+    parsedDepositAmount >= MIN_DEPOSIT_AMOUNT &&
+    parsedDepositAmount <= MAX_DEPOSIT_AMOUNT;
+  const normalizedWithdrawAmount = withdrawAmount.trim();
+  const parsedWithdrawAmount = Number(normalizedWithdrawAmount);
+  const isWithdrawAmountValid =
+    /^\d+(?:\.\d{1,2})?$/.test(normalizedWithdrawAmount) &&
+    Number.isFinite(parsedWithdrawAmount) &&
+    parsedWithdrawAmount >= 100 &&
+    parsedWithdrawAmount <= MAX_DEPOSIT_AMOUNT;
+  const withdrawAmountPaise = Math.round(parsedWithdrawAmount * 100);
+  const withdrawFeePaise = Math.round((withdrawAmountPaise * WITHDRAWAL_TAX_RATE_PERCENT) / 100);
+  const withdrawFee = withdrawFeePaise / 100;
+  const withdrawPayout = (withdrawAmountPaise - withdrawFeePaise) / 100;
+  const upiPaymentUri = useMemo(() => {
+    if (!isDepositAmountValid || !upi?.upiId || !qrReference) return null;
+    return createUpiPaymentUri(
+      upi.upiId,
+      upi.displayName || "3 Batti",
+      parsedDepositAmount,
+      qrReference,
+    );
+  }, [isDepositAmountValid, parsedDepositAmount, qrReference, upi?.displayName, upi?.upiId]);
 
   if (!isAuthenticated) {
     return (
@@ -72,21 +126,27 @@ export default function WalletScreen() {
   }
 
   const handleDeposit = async () => {
-    const amt = parseFloat(depositAmount);
-    if (!amt || amt < 100) {
-      Alert.alert("Minimum ₹100", "Minimum deposit is ₹100");
+    if (!isDepositAmountValid) {
+      Alert.alert("Invalid amount", "Enter an amount from ₹1 with no more than two decimal places.");
       return;
     }
-    if (!depositRef) {
+    if (!qrReference || !upiPaymentUri) {
+      Alert.alert("Generate payment QR", "Generate a new QR for this amount before submitting the deposit.");
+      return;
+    }
+    if (!depositRef.trim()) {
       Alert.alert("Required", "Please enter UTR/Reference ID");
       return;
     }
     try {
-      await depositMutation.mutateAsync({ data: { amount: amt, referenceId: depositRef } });
+      await depositMutation.mutateAsync({
+        data: { amount: parsedDepositAmount, referenceId: depositRef.trim() },
+      });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert("Request Submitted ✓", "Your deposit is under review. It will be credited within 30 minutes.");
       setDepositAmount("");
       setDepositRef("");
+      setQrReference("");
       refetchWallet();
       refetchTx();
     } catch (e: any) {
@@ -94,10 +154,32 @@ export default function WalletScreen() {
     }
   };
 
+  const handleGeneratePaymentQr = () => {
+    if (!isDepositAmountValid) {
+      Alert.alert("Invalid amount", "Enter an amount from ₹1 with no more than two decimal places.");
+      return;
+    }
+    if (!upi?.upiId) {
+      Alert.alert("UPI unavailable", "An active UPI ID is not configured yet. Please contact support.");
+      return;
+    }
+    const randomPart = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, "0");
+    setQrReference(`3B${Date.now().toString(36).toUpperCase()}${randomPart}`);
+  };
+
+  const handleOpenUpiApp = async () => {
+    if (!upiPaymentUri) return;
+    try {
+      await Linking.openURL(upiPaymentUri);
+    } catch {
+      Alert.alert("Could not open a UPI app", "Scan this QR with Paytm or another UPI app instead.");
+    }
+  };
+
   const handleWithdraw = async () => {
-    const amt = parseFloat(withdrawAmount);
-    if (!amt || amt < 100) {
-      Alert.alert("Minimum ₹100", "Minimum withdrawal is ₹100");
+    const amt = parsedWithdrawAmount;
+    if (!isWithdrawAmountValid) {
+      Alert.alert("Invalid withdrawal amount", "Enter ₹100 or more, with up to two decimal places.");
       return;
     }
     if (amt > Number(wallet?.balance || 0)) {
@@ -105,9 +187,14 @@ export default function WalletScreen() {
       return;
     }
     try {
-      await withdrawMutation.mutateAsync({ data: { amount: amt, method: "upi" } });
+      const result = await withdrawMutation.mutateAsync({ data: { amount: amt, method: "upi" } }) as any;
+      const fee = Number(result?.feeAmount ?? withdrawFee);
+      const payout = Number(result?.payoutAmount ?? withdrawPayout);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("Withdrawal Requested ✓", "Your withdrawal will be processed within 24 hours.");
+      Alert.alert(
+        "Withdrawal Requested ✓",
+        `Wallet debit ₹${amt.toFixed(2)} · tax (3%) ₹${fee.toFixed(2)} · payout ₹${payout.toFixed(2)} if approved.`,
+      );
       setWithdrawAmount("");
       refetchWallet();
     } catch (e: any) {
@@ -154,7 +241,11 @@ export default function WalletScreen() {
             <TouchableOpacity
               key={t}
               style={styles.tabBtn}
-              onPress={() => { setTab(t); Haptics.selectionAsync(); }}
+              onPress={() => {
+                setTab(t);
+                if (t !== "deposit") setQrReference("");
+                Haptics.selectionAsync();
+              }}
             >
               {tab === t ? (
                 <LinearGradient
@@ -195,6 +286,11 @@ export default function WalletScreen() {
                   <View style={styles.txInfo}>
                     <Text style={styles.txType}>{tx.type.charAt(0).toUpperCase() + tx.type.slice(1)}</Text>
                     <Text style={styles.txDate}>{format(new Date(tx.createdAt), "dd MMM, HH:mm")}</Text>
+                  {tx.type === "withdrawal" && Number(tx.feeAmount || 0) > 0 && (
+                    <Text style={styles.txFee}>
+                      3% tax ₹{Number(tx.feeAmount).toFixed(2)} · payout ₹{Number(tx.payoutAmount ?? Number(tx.amount) - Number(tx.feeAmount)).toFixed(2)}
+                    </Text>
+                  )}
                   </View>
                   <View style={styles.txAmountCol}>
                     <Text style={[styles.txAmount, { color: TX_COLORS[tx.type] || "#F0EAD6" }]}>
@@ -215,42 +311,84 @@ export default function WalletScreen() {
         {/* Deposit Tab */}
         {tab === "deposit" && (
           <View style={styles.form}>
-            {upi?.upiId && (
+            <View style={styles.inputWrapper}>
+              <Text style={styles.inputLabel}>Amount to add (₹)</Text>
+              <TextInput
+                testID="deposit-amount"
+                style={styles.input}
+                placeholder="For example, 50"
+                placeholderTextColor="#4A4E6A"
+                value={depositAmount}
+                onChangeText={(value) => {
+                  setDepositAmount(value);
+                  setQrReference("");
+                }}
+                keyboardType="decimal-pad"
+              />
+              <Text style={styles.amountHint}>Minimum ₹1. Enter up to two decimal places.</Text>
+            </View>
+
+            <TouchableOpacity
+              testID="generate-deposit-qr"
+              onPress={handleGeneratePaymentQr}
+              disabled={!isDepositAmountValid || isUpiLoading || !upi?.upiId}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={["#D4AF37", "#A07820"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={[styles.actionBtn, (!isDepositAmountValid || isUpiLoading || !upi?.upiId) && styles.disabledActionBtn]}
+              >
+                <Text style={styles.actionBtnText}>
+                  {isUpiLoading ? "Loading UPI details…" : "Generate a fresh payment QR"}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            {upiPaymentUri && (
               <View style={styles.upiCard}>
-                {upi.qrImageUrl ? (
-                  <View style={styles.qrSection}>
-                    <Text style={styles.qrScanLabel}>Scan QR to Pay</Text>
-                    <View style={styles.qrImageWrapper}>
-                      <Image
-                        source={{ uri: upi.qrImageUrl }}
-                        style={styles.qrImage}
-                        resizeMode="contain"
-                      />
-                    </View>
+                <View style={styles.qrSection}>
+                  <Text style={styles.qrScanLabel}>Pay exactly ₹{parsedDepositAmount.toFixed(2)}</Text>
+                  <View style={styles.qrImageWrapper}>
+                    <QRCode
+                      value={upiPaymentUri}
+                      size={210}
+                      color="#0A0C10"
+                      backgroundColor="#FFFFFF"
+                    />
                   </View>
-                ) : null}
-                <View style={styles.upiIdRow}>
-                  <Text style={styles.upiLabel}>UPI ID</Text>
-                  <Text style={styles.upiId}>{upi.upiId}</Text>
                 </View>
-                <Text style={styles.upiHint}>Send money using any UPI app, then enter the UTR reference below</Text>
+                <TouchableOpacity
+                  testID="open-upi-app"
+                  style={styles.openPayButton}
+                  onPress={handleOpenUpiApp}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.openPayButtonText}>Pay in Paytm / UPI app</Text>
+                </TouchableOpacity>
+                <Text style={styles.upiHint}>
+                  Scan with Paytm or another UPI app. The amount is prefilled. After paying, enter the UTR below; the deposit is credited only after verification.
+                </Text>
+              </View>
+            )}
+
+            {!upi?.upiId && (
+              <View style={styles.upiCard}>
+                <Text style={styles.upiHint}>
+                  {isUpiLoading
+                    ? "Loading UPI payment details…"
+                    : upiError
+                      ? "UPI details could not be loaded. Please try again."
+                      : "No active UPI ID is configured. Please contact support."}
+                </Text>
               </View>
             )}
 
             <View style={styles.inputWrapper}>
-              <Text style={styles.inputLabel}>Amount</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Minimum ₹100"
-                placeholderTextColor="#4A4E6A"
-                value={depositAmount}
-                onChangeText={setDepositAmount}
-                keyboardType="numeric"
-              />
-            </View>
-            <View style={styles.inputWrapper}>
               <Text style={styles.inputLabel}>UTR / Transaction Reference ID</Text>
               <TextInput
+                testID="deposit-utr"
                 style={styles.input}
                 placeholder="Enter 12-digit UTR number"
                 placeholderTextColor="#4A4E6A"
@@ -276,16 +414,39 @@ export default function WalletScreen() {
             <View style={styles.inputWrapper}>
               <Text style={styles.inputLabel}>Withdrawal Amount</Text>
               <TextInput
+                testID="withdrawal-amount"
                 style={styles.input}
                 placeholder="Minimum ₹100"
                 placeholderTextColor="#4A4E6A"
                 value={withdrawAmount}
                 onChangeText={setWithdrawAmount}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
               />
             </View>
+            {isWithdrawAmountValid && (
+              <View style={styles.withdrawBreakdown}>
+                <View style={styles.withdrawBreakdownRow}>
+                  <Text style={styles.withdrawBreakdownLabel}>Wallet debit</Text>
+                  <Text style={styles.withdrawBreakdownValue}>₹{(withdrawAmountPaise / 100).toFixed(2)}</Text>
+                </View>
+                <View style={styles.withdrawBreakdownRow}>
+                  <Text style={styles.withdrawBreakdownLabel}>Tax deduction (3%)</Text>
+                  <Text style={styles.withdrawBreakdownValue}>−₹{withdrawFee.toFixed(2)}</Text>
+                </View>
+                <View style={[styles.withdrawBreakdownRow, styles.withdrawPayoutRow]}>
+                  <Text style={styles.withdrawPayoutLabel}>Payout if approved</Text>
+                  <Text style={styles.withdrawPayoutValue}>₹{withdrawPayout.toFixed(2)}</Text>
+                </View>
+                <Text style={styles.withdrawBreakdownHint}>If the request is rejected, the full wallet debit is refunded.</Text>
+              </View>
+            )}
             <Text style={styles.hintText}>Ensure your bank/UPI details are saved in Profile before withdrawing</Text>
-            <TouchableOpacity onPress={handleWithdraw} disabled={withdrawMutation.isPending} activeOpacity={0.85}>
+            <TouchableOpacity
+              testID="withdrawal-request"
+              onPress={handleWithdraw}
+              disabled={withdrawMutation.isPending}
+              activeOpacity={0.85}
+            >
               <LinearGradient colors={["#B71C1C", "#E53935"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.actionBtn}>
                 {withdrawMutation.isPending ? <ActivityIndicator color="#fff" /> : <Text style={[styles.actionBtnText, { color: "#fff" }]}>Request Withdrawal</Text>}
               </LinearGradient>
@@ -404,20 +565,18 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "#D4AF37",
   },
-  qrImage: {
-    width: 180,
-    height: 180,
+  amountHint: { fontSize: 11, color: "#8B8FA8", fontFamily: "Inter_400Regular" },
+  openPayButton: {
+    alignItems: "center",
+    paddingVertical: 12,
+    marginBottom: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "rgba(212,175,55,0.45)",
   },
-  upiIdRow: { marginBottom: 6 },
-  upiLabel: {
-    fontSize: 10,
-    color: "#8B8FA8",
-    fontFamily: "Inter_500Medium",
-    textTransform: "uppercase",
-    letterSpacing: 1.2,
-    marginBottom: 4,
-  },
-  upiId: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#D4AF37" },
+  openPayButtonText: { color: "#D4AF37", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  disabledActionBtn: { opacity: 0.55 },
+  txFee: { fontSize: 10, color: "#D4AF37", fontFamily: "Inter_400Regular" },
   upiHint: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_400Regular", lineHeight: 18 },
   inputWrapper: { gap: 6 },
   inputLabel: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_500Medium" },
@@ -450,6 +609,21 @@ const styles = StyleSheet.create({
   },
   withdrawBalanceLabel: { fontSize: 13, color: "#8B8FA8", fontFamily: "Inter_400Regular" },
   withdrawBalance: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#F0EAD6" },
+  withdrawBreakdown: {
+    backgroundColor: "#12151E",
+    borderRadius: 12,
+    padding: 14,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "rgba(212,175,55,0.2)",
+  },
+  withdrawBreakdownRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  withdrawBreakdownLabel: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_400Regular" },
+  withdrawBreakdownValue: { fontSize: 13, color: "#F0EAD6", fontFamily: "Inter_500Medium" },
+  withdrawPayoutRow: { borderTopWidth: 1, borderTopColor: "#242840", paddingTop: 8, marginTop: 2 },
+  withdrawPayoutLabel: { fontSize: 13, color: "#F0EAD6", fontFamily: "Inter_600SemiBold" },
+  withdrawPayoutValue: { fontSize: 15, color: "#D4AF37", fontFamily: "Inter_700Bold" },
+  withdrawBreakdownHint: { fontSize: 10, color: "#8B8FA8", fontFamily: "Inter_400Regular", lineHeight: 15 },
   hintText: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_400Regular", lineHeight: 18 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", paddingTop: 80, backgroundColor: "#0A0C10" },
   emptyTitle: { fontSize: 15, color: "#8B8FA8", fontFamily: "Inter_500Medium" },
