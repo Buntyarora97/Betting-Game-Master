@@ -4,15 +4,24 @@ A complete color/number betting game platform with a React Native mobile app, Re
 
 ## Run & Operate
 
-- API Server workflow: `PORT=8080 pnpm --filter @workspace/api-server run dev`
-- Admin Panel workflow: `PORT=8081 BASE_PATH=/ pnpm --filter @workspace/admin-panel run dev`
-- Mobile App workflow: `pnpm --filter @workspace/mobile run dev` (Expo runs on port `18115`)
+- Install dependencies from the workspace root: `pnpm install --frozen-lockfile`
+- Start the managed `artifacts/api-server: API Server`, `artifacts/admin-panel: web`, and `artifacts/mobile: expo` workflows. Replit supplies each service's `PORT`; do not start duplicate servers.
+- API Server: `pnpm --filter @workspace/api-server run dev` (port `8080`, routed at `/api`)
+- Admin Panel: `pnpm --filter @workspace/admin-panel run dev` (port `20130`, browser preview at `/`)
+- Mobile App: `pnpm --filter @workspace/mobile run dev` (Expo port `18115`, browser preview at `/mobile/`; native preview uses the Expo destination)
+- The Canvas preview is an optional separate managed workflow.
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Neon PostgreSQL connection string
+- Required env: `DATABASE_URL` — existing PostgreSQL connection, supplied by the Replit environment; do not put credentials in source
 - Required env: `SESSION_SECRET` — JWT secret for auth tokens
+- Health check: `GET /api/healthz` returns `{"status":"ok"}`.
+- The imported backend initializes missing tables and seeds its default admin/settings on startup. An empty development database was used for this setup; no existing data was migrated or replaced.
+- After first startup on a fresh development database, apply `scripts/setup-development.sql` in the development SQL console. This non-destructive correction adds the transaction-fee column omitted by the imported initializer; it has already been applied here. Do not run development setup scripts against production.
+- Setup verification: admin production build and backend typecheck passed; admin/mobile browser login screens rendered. Native device behavior and signed-in screens have not been visually verified.
+- Known imported issues: the full typecheck fails in admin pages (query parameters, status types, component props) and mobile bet parameters/theme typing. These do not prevent development startup but block the root `pnpm run build`, which runs typechecking first.
+- Before public use, replace the imported hardcoded default admin credentials and authentication-secret fallbacks. Development startup is not a production-readiness review.
 
 ## Stack
 
@@ -22,8 +31,8 @@ A complete color/number betting game platform with a React Native mobile app, Re
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
-- Mobile: Expo (React Native) with Expo Router, port 20130
-- Admin Panel: React + Vite, port 8081
+- Mobile: Expo (React Native) with Expo Router, port 18115
+- Admin Panel: React + Vite, port 20130
 
 ## Where things live
 

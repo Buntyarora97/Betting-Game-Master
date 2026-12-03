@@ -1,0 +1,1 @@
+- [Import setup scope](import-setup-scope.md) — Preserve the imported stack and database; development startup is separate from public launch readiness.
