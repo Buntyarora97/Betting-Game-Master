@@ -75,7 +75,10 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 allowBuilds:
+  '@swc/core': true
   esbuild: true
+  msw: true
+  unrs-resolver: true
 
 overrides:
   cross-spawn: ^7.1.2
