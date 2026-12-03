@@ -1,1 +1,2 @@
 - [Import setup scope](import-setup-scope.md) — Preserve the imported stack and database; development startup is separate from public launch readiness.
+- [Hostinger deployment](hostinger-deployment.md) — The user's Hostinger plan supports Node.js apps and has five app slots.
