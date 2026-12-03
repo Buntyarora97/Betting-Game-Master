@@ -86,8 +86,8 @@ A complete color/number betting game platform with a React Native mobile app, Re
 
 1. Use a PostgreSQL database that the Hostinger Node.js app can reach. Replit's development database is not automatically copied to Hostinger.
 2. Configure `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_USERNAME`, and `ADMIN_BOOTSTRAP_PASSWORD` in Hostinger's private environment settings. Use a new, strong session secret and a 12+ character admin password.
-3. From the workspace root, install and build the API with `pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server run build`; start it with `pnpm --filter @workspace/api-server run start`. Hostinger provides `PORT`.
-4. For a fresh Hostinger database only, point `DATABASE_URL` to it and apply the Drizzle schema with `pnpm --filter @workspace/db run push`. Inspect and back up existing databases before any schema changes.
+3. Deploy the full workspace root as a Hostinger Node.js app (the API depends on workspace packages). Select Node.js 24 and pnpm; for the first build against a fresh Hostinger database, use `hostinger:api-initial-build`. After that succeeds, change the build script to `hostinger:api-build` for later deployments. Set the entry file to `artifacts/api-server/dist/index.mjs`; Hostinger provides `PORT`.
+4. `hostinger:api-initial-build` applies the Drizzle schema and builds the API. Run it only against a new, empty Hostinger database. Inspect and back up existing databases before any schema changes.
 5. Build the admin bundle with `VITE_API_URL=https://YOUR-API-DOMAIN BASE_PATH=/ bash scripts/package-admin-hostinger.sh`. Do not add `/api` to `VITE_API_URL`.
 6. Upload the contents of `generated-artifacts/hostinger-admin/` to the website root. If the static admin and API use different domains, configure the API's allowed browser origin before using the site.
 7. Set `EXPO_PUBLIC_API_URL` to the deployed API origin when building the mobile app for a separate preview environment.
