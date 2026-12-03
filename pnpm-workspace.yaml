@@ -74,6 +74,9 @@ onlyBuiltDependencies:
   - msw
   - unrs-resolver
 
+allowBuilds:
+  esbuild: true
+
 overrides:
   cross-spawn: ^7.1.2
   tar: 7.5.23
