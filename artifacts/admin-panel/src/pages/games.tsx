@@ -26,6 +26,7 @@ const COLOR_MAP: Record<string, string> = {
   yellow: "#FBC02D",
   green: "#2E7D32",
 };
+type GameColor = "red" | "yellow" | "green";
 
 const COLOR_BG: Record<string, string> = {
   red: "#D32F2F22",
@@ -46,7 +47,7 @@ async function fetchPreset() {
   return res.json() as Promise<{ presetColor: string | null; presetNumber: number | null; currentGameId: number | null }>;
 }
 
-async function savePreset(data: { presetColor: string; presetNumber: number }, token: string) {
+async function savePreset(data: { presetColor: GameColor; presetNumber: number }, token: string) {
   const res = await fetch(`${API_BASE}/api/admin/games/preset-result`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -74,11 +75,11 @@ async function openGame(token: string) {
 export default function Games() {
   const [page, setPage] = useState(1);
   const [declareOpen, setDeclareOpen] = useState(false);
-  const [winningColor, setWinningColor] = useState("red");
+  const [winningColor, setWinningColor] = useState<GameColor>("red");
   const [winningNumber, setWinningNumber] = useState("0");
   const [selectedGameId, setSelectedGameId] = useState<number | null>(null);
 
-  const [presetColor, setPresetColor] = useState("red");
+  const [presetColor, setPresetColor] = useState<GameColor>("red");
   const [presetNumber, setPresetNumber] = useState(0);
   const [presetDirty, setPresetDirty] = useState(false);
 
@@ -104,13 +105,13 @@ export default function Games() {
 
   useEffect(() => {
     if (preset && !presetDirty) {
-      setPresetColor(preset.presetColor || "red");
+      setPresetColor((preset.presetColor || "red") as GameColor);
       setPresetNumber(preset.presetNumber ?? 0);
     }
   }, [preset, presetDirty]);
 
   const presetMutation = useMutation({
-    mutationFn: (data: { presetColor: string; presetNumber: number }) => savePreset(data, token),
+    mutationFn: (data: { presetColor: GameColor; presetNumber: number }) => savePreset(data, token),
     onSuccess: () => {
       toast({ title: "Preset saved", description: `Next result set to ${presetColor} #${presetNumber}` });
       queryClient.setQueryData(["preset-result"], (current: any) => ({
@@ -247,7 +248,7 @@ export default function Games() {
                     <button
                       key={c}
                       type="button"
-                      onClick={() => setWinningColor(c)}
+                      onClick={() => setWinningColor(c as GameColor)}
                       className="rounded-lg border-2 py-3 capitalize font-semibold transition-all"
                       style={{
                         borderColor: winningColor === c ? COLOR_MAP[c] : "transparent",
@@ -339,7 +340,7 @@ export default function Games() {
                     type="button"
                     onClick={() => {
                       setPresetDirty(true);
-                      setPresetColor(c);
+                      setPresetColor(c as GameColor);
                     }}
                     className="rounded-xl border-2 py-3 capitalize font-semibold transition-all text-sm"
                     style={{

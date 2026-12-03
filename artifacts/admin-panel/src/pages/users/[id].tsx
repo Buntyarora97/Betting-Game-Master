@@ -31,7 +31,7 @@ export default function UserDetail() {
   const queryClient = useQueryClient();
 
   const [walletOpen, setWalletOpen] = useState(false);
-  const [walletType, setWalletType] = useState("credit");
+  const [walletType, setWalletType] = useState<"credit" | "debit">("credit");
   const [walletAmount, setWalletAmount] = useState("");
   const [walletReason, setWalletReason] = useState("");
 
@@ -146,7 +146,7 @@ export default function UserDetail() {
             <div className="space-y-4 py-2">
               <div className="space-y-1">
                 <Label>Type</Label>
-                <Select value={walletType} onValueChange={setWalletType}>
+                <Select value={walletType} onValueChange={(value) => setWalletType(value as typeof walletType)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="credit">Credit</SelectItem>

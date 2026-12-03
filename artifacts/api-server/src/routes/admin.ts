@@ -253,16 +253,16 @@ router.put("/admin/users/:userId/wallet", authenticateAdmin, async (req, res): P
 
 // GET /admin/games
 router.get("/admin/games", authenticateAdmin, async (req, res): Promise<void> => {
-  const { page = "1" } = req.query as any;
-  const pageNum = parseInt(page, 10);
-  const limit = 20;
-  const offset = (pageNum - 1) * limit;
+  const { page = "1", limit = "20" } = req.query as any;
+  const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
+  const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const offset = (pageNum - 1) * limitNum;
 
   const games = await db
     .select()
     .from(gamesTable)
     .orderBy(desc(gamesTable.scheduledAt))
-    .limit(limit)
+    .limit(limitNum)
     .offset(offset);
 
   const [totalResult] = await db.select({ count: sql<number>`count(*)` }).from(gamesTable);
@@ -478,10 +478,10 @@ router.post("/admin/games/declare-result", authenticateAdmin, async (req, res): 
 
 // GET /admin/deposits
 router.get("/admin/deposits", authenticateAdmin, async (req, res): Promise<void> => {
-  const { status, page = "1" } = req.query as any;
-  const pageNum = parseInt(page, 10);
-  const limit = 20;
-  const offset = (pageNum - 1) * limit;
+  const { status, page = "1", limit = "20" } = req.query as any;
+  const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
+  const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const offset = (pageNum - 1) * limitNum;
 
   const txs = await db
     .select({
@@ -504,13 +504,16 @@ router.get("/admin/deposits", authenticateAdmin, async (req, res): Promise<void>
       ...(status ? [eq(transactionsTable.status, status)] : [])
     ))
     .orderBy(desc(transactionsTable.createdAt))
-    .limit(limit)
+    .limit(limitNum)
     .offset(offset);
 
   const [totalResult] = await db
     .select({ count: sql<number>`count(*)` })
     .from(transactionsTable)
-    .where(eq(transactionsTable.type, "deposit"));
+    .where(and(
+      eq(transactionsTable.type, "deposit"),
+      ...(status ? [eq(transactionsTable.status, status)] : [])
+    ));
 
   res.json({
     transactions: txs.map((t) => ({
@@ -625,10 +628,10 @@ router.put("/admin/deposits/:txId/approve", authenticateAdmin, async (req, res):
 
 // GET /admin/withdrawals
 router.get("/admin/withdrawals", authenticateAdmin, async (req, res): Promise<void> => {
-  const { status, page = "1" } = req.query as any;
-  const pageNum = parseInt(page, 10);
-  const limit = 20;
-  const offset = (pageNum - 1) * limit;
+  const { status, page = "1", limit = "20" } = req.query as any;
+  const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
+  const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const offset = (pageNum - 1) * limitNum;
 
   const txs = await db
     .select({
@@ -652,7 +655,7 @@ router.get("/admin/withdrawals", authenticateAdmin, async (req, res): Promise<vo
       ...(status ? [eq(transactionsTable.status, status)] : [])
     ))
     .orderBy(desc(transactionsTable.createdAt))
-    .limit(limit)
+    .limit(limitNum)
     .offset(offset);
 
   const [totalResult] = await db
@@ -935,10 +938,10 @@ router.put("/admin/game-settings", authenticateAdmin, async (req, res): Promise<
 
 // GET /admin/audit-logs
 router.get("/admin/audit-logs", authenticateAdmin, async (req, res): Promise<void> => {
-  const { page = "1" } = req.query as any;
-  const pageNum = parseInt(page, 10);
-  const limit = 50;
-  const offset = (pageNum - 1) * limit;
+  const { page = "1", limit = "50" } = req.query as any;
+  const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
+  const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50));
+  const offset = (pageNum - 1) * limitNum;
 
   const logs = await db
     .select({
@@ -953,7 +956,7 @@ router.get("/admin/audit-logs", authenticateAdmin, async (req, res): Promise<voi
     .from(auditLogsTable)
     .leftJoin(adminUsersTable, eq(auditLogsTable.adminId, adminUsersTable.id))
     .orderBy(desc(auditLogsTable.createdAt))
-    .limit(limit)
+    .limit(limitNum)
     .offset(offset);
 
   const [totalResult] = await db.select({ count: sql<number>`count(*)` }).from(auditLogsTable);

@@ -11,33 +11,53 @@ id = "clLcWFY7zTSZWeKlz5Nfr"
 uri = "file://3batti-web-dist.tar.gz"
 type = "unspecified"
 title = "3 Batti Web App (Deploy-Ready)"
+logical_id = "83ad2387-0443-40c8-a73b-bd82b0829062"
 
 [[outputs]]
 id = "ATgfiZuOZI5lL3Q1iNFB8"
 uri = "file://3batti-admin-panel.tar.gz"
 type = "unspecified"
 title = "3 Batti Admin Panel — Hostinger Ready"
+logical_id = "dc7607c1-e3fe-4e0b-a845-c92d03472183"
 
 [[outputs]]
 id = "tpNYvQbEIUj7gfUZGBQ4x"
 uri = "file://3batti-admin-panel-v2.tar.gz"
 type = "unspecified"
 title = "3 Batti Admin Panel v2 — Render API Fixed"
+logical_id = "f9358753-25bb-47dd-8732-402cdae90694"
 
 [[outputs]]
 id = "Lix3zxpZK-AJadk47OFCT"
 uri = "file://3batti-admin-panel-FINAL.tar.gz"
 type = "unspecified"
 title = "3 Batti Admin Panel — FINAL (Render API Fixed)"
+logical_id = "d8be669f-eac3-45ff-836e-79dff94ff5ad"
 
 [[outputs]]
 id = "gq4gHQbmZOIJPt22FfuhB"
 uri = "file://hostinger-dist.tar.gz"
 type = "unspecified"
 title = "Hostinger Admin Panel Files"
+logical_id = "d83e36e0-b847-4686-927a-74aa0310f578"
 
 [[outputs]]
 id = "4iveLw_nRqWR-6U9OAK0M"
 uri = "file://render.yaml"
 type = "unspecified"
 title = "Render Deployment Config"
+logical_id = "b6af23ec-9215-4653-b3dc-71ee911f94cc"
+
+[[outputs]]
+id = "SoDwluEghO7URXXXxZ380"
+uri = "file://generated-artifacts/3-batti-admin-hostinger.zip"
+type = "unspecified"
+title = "3 Batti Hostinger Admin Panel"
+description = "Static admin upload folder with assets, Hostinger SPA route rewrites, and deployment notes. Upload the ZIP contents to your website root after the API is configured."
+logical_id = "57d63b4e-63e4-466d-9867-e890268383e9"
+content_hash = "sha256:bbb784e27eb9fd830e72f36ea129a505c7f0534239fbe25a1b0ddd0399e71a91"
+size = 308788
+mtime_ms = 1796284657159
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:4d574ba5-701f-4b8a-b2a7-05377cf2289e/57d63b4e-63e4-466d-9867-e890268383e9/ee9d2139-0382-42a2-9a51-73a5c6275002"
+storage_version_token = "1796284698467562"
+content_type = "application/octet-stream"

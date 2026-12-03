@@ -14,7 +14,7 @@ import { QueryError } from "@/components/query-error";
 
 export default function Withdrawals() {
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<string>("pending");
+  const [status, setStatus] = useState<"pending" | "processing" | "completed" | "rejected" | "all">("pending");
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -60,7 +60,7 @@ export default function Withdrawals() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-4">
           <CardTitle>Requests</CardTitle>
-          <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
+          <Select value={status} onValueChange={(value) => { setStatus(value as typeof status); setPage(1); }}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>

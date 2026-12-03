@@ -53,7 +53,7 @@ A complete color/number betting game platform with a React Native mobile app, Re
 - Contract-first API: OpenAPI spec → codegen → both admin panel and mobile use generated hooks
 - JWT auth via SESSION_SECRET env; bcryptjs for passwords; separate admin JWT role
 - Game schedule is calculated from UTC+5:30 (IST) at 9AM, 1PM, 5PM, 9PM — no cron needed, computed on-demand
-- Admin panel is a pure static Vite build (no SSR) suitable for deployment to Hostinger shared hosting or Render
+- Admin panel is a pure static Vite build (no SSR) suitable for Hostinger static hosting
 - Mobile auth token stored in AsyncStorage; passed to API via `setAuthTokenGetter`
 
 ## Product
@@ -102,7 +102,7 @@ The Replit Expo workflow provides a development preview and QR code for Expo Go.
 
 - Luxury gold/dark theme: Gold (#D4AF37), Red (#E53935), Yellow (#FBC02D), Green (#43A047)
 - Dark background (#0A0C10 mobile), gold accents throughout
-- Admin panel to be deployed to Hostinger as static dist/public folder, or Render Static Site
+- Admin panel to be deployed to Hostinger as a static folder
 
 ## Gotchas
 

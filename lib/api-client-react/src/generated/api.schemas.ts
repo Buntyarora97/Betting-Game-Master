@@ -536,11 +536,21 @@ export type GetAdminUsersParams = {
 
 export type GetAdminGamesParams = {
   page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 
 export type GetAdminDepositsParams = {
   status?: GetAdminDepositsStatus;
   page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 
 export type GetAdminDepositsStatus = typeof GetAdminDepositsStatus[keyof typeof GetAdminDepositsStatus];
@@ -555,6 +565,11 @@ export const GetAdminDepositsStatus = {
 export type GetAdminWithdrawalsParams = {
   status?: GetAdminWithdrawalsStatus;
   page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 
 export type GetAdminWithdrawalsStatus = typeof GetAdminWithdrawalsStatus[keyof typeof GetAdminWithdrawalsStatus];
@@ -582,5 +597,10 @@ export const GetAnalyticsPeriod = {
 
 export type GetAuditLogsParams = {
   page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 

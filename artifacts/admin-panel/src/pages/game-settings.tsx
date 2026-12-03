@@ -51,7 +51,9 @@ export default function GameSettings() {
   }, [settings]);
 
   const handleSave = () => {
-    const numeric = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, parseFloat(v)]));
+    const numeric = Object.fromEntries(
+      Object.entries(form).map(([key, value]) => [key, Number.parseFloat(value)])
+    ) as { [Key in keyof typeof form]: number };
     if (Object.values(numeric).some((value) => !Number.isFinite(value) || value < 0)) {
       toast({
         title: "Check the settings values",

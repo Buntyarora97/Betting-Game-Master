@@ -28,7 +28,7 @@ import { format } from "date-fns";
 type TabType = "overview" | "deposit" | "withdraw";
 const MIN_DEPOSIT_AMOUNT = 1;
 const MAX_DEPOSIT_AMOUNT = 99_999_999.99;
-const WITHDRAWAL_TAX_RATE_PERCENT = 3;
+const WITHDRAWAL_FEE_RATE_PERCENT = 3;
 
 function createUpiPaymentUri(
   upiId: string,
@@ -104,7 +104,7 @@ export default function WalletScreen() {
     parsedWithdrawAmount >= 100 &&
     parsedWithdrawAmount <= MAX_DEPOSIT_AMOUNT;
   const withdrawAmountPaise = Math.round(parsedWithdrawAmount * 100);
-  const withdrawFeePaise = Math.round((withdrawAmountPaise * WITHDRAWAL_TAX_RATE_PERCENT) / 100);
+  const withdrawFeePaise = Math.round((withdrawAmountPaise * WITHDRAWAL_FEE_RATE_PERCENT) / 100);
   const withdrawFee = withdrawFeePaise / 100;
   const withdrawPayout = (withdrawAmountPaise - withdrawFeePaise) / 100;
   const upiPaymentUri = useMemo(() => {
@@ -193,7 +193,7 @@ export default function WalletScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(
         "Withdrawal Requested ✓",
-        `Wallet debit ₹${amt.toFixed(2)} · tax (3%) ₹${fee.toFixed(2)} · payout ₹${payout.toFixed(2)} if approved.`,
+        `Wallet debit ₹${amt.toFixed(2)} · 3% deduction ₹${fee.toFixed(2)} · payout ₹${payout.toFixed(2)} if approved.`,
       );
       setWithdrawAmount("");
       refetchWallet();

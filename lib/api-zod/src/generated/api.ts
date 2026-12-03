@@ -635,8 +635,14 @@ export const AdjustUserWalletResponse = zod.object({
 /**
  * @summary Get all games
  */
+export const getAdminGamesQueryLimitMin = 1;
+export const getAdminGamesQueryLimitMax = 100;
+
+
+
 export const GetAdminGamesQueryParams = zod.object({
-  "page": zod.coerce.number().int().optional()
+  "page": zod.coerce.number().int().optional(),
+  "limit": zod.coerce.number().int().min(getAdminGamesQueryLimitMin).max(getAdminGamesQueryLimitMax).optional()
 })
 
 export const GetAdminGamesResponse = zod.object({
@@ -707,9 +713,15 @@ export const DeclareResultResponse = zod.object({
 /**
  * @summary Get all deposit requests
  */
+export const getAdminDepositsQueryLimitMin = 1;
+export const getAdminDepositsQueryLimitMax = 100;
+
+
+
 export const GetAdminDepositsQueryParams = zod.object({
   "status": zod.enum(['pending', 'approved', 'rejected']).optional(),
-  "page": zod.coerce.number().int().optional()
+  "page": zod.coerce.number().int().optional(),
+  "limit": zod.coerce.number().int().min(getAdminDepositsQueryLimitMin).max(getAdminDepositsQueryLimitMax).optional()
 })
 
 export const GetAdminDepositsResponse = zod.object({
@@ -755,9 +767,15 @@ export const ApproveDepositResponse = zod.object({
 /**
  * @summary Get all withdrawal requests
  */
+export const getAdminWithdrawalsQueryLimitMin = 1;
+export const getAdminWithdrawalsQueryLimitMax = 100;
+
+
+
 export const GetAdminWithdrawalsQueryParams = zod.object({
   "status": zod.enum(['pending', 'processing', 'completed', 'rejected']).optional(),
-  "page": zod.coerce.number().int().optional()
+  "page": zod.coerce.number().int().optional(),
+  "limit": zod.coerce.number().int().min(getAdminWithdrawalsQueryLimitMin).max(getAdminWithdrawalsQueryLimitMax).optional()
 })
 
 export const GetAdminWithdrawalsResponse = zod.object({
@@ -989,8 +1007,14 @@ export const UpdateGameSettingsResponse = zod.object({
 /**
  * @summary Get audit logs
  */
+export const getAuditLogsQueryLimitMin = 1;
+export const getAuditLogsQueryLimitMax = 100;
+
+
+
 export const GetAuditLogsQueryParams = zod.object({
-  "page": zod.coerce.number().int().optional()
+  "page": zod.coerce.number().int().optional(),
+  "limit": zod.coerce.number().int().min(getAuditLogsQueryLimitMin).max(getAuditLogsQueryLimitMax).optional()
 })
 
 export const GetAuditLogsResponse = zod.object({

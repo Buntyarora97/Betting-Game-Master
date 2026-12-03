@@ -71,7 +71,7 @@ export default function Login() {
                   <FormItem>
                     <FormLabel>Username</FormLabel>
                     <FormControl>
-                      <Input placeholder="Enter username" {...field} className="bg-input border-border" />
+                      <Input autoComplete="username" placeholder="Enter username" {...field} className="bg-input border-border" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -84,7 +84,7 @@ export default function Login() {
                   <FormItem>
                     <FormLabel>Password</FormLabel>
                     <FormControl>
-                      <Input type="password" placeholder="Enter password" {...field} className="bg-input border-border" />
+                      <Input autoComplete="current-password" type="password" placeholder="Enter password" {...field} className="bg-input border-border" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

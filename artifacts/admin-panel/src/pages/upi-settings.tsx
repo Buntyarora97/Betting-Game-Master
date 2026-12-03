@@ -238,7 +238,7 @@ export default function UpiSettings() {
 
   const handleUpdate = (formData: any) => {
     updateMutation.mutate(
-      { id: editItem.id, data: formData },
+      { settingId: editItem.id, data: formData },
       {
         onSuccess: () => {
           toast({ title: "UPI setting updated" });
@@ -254,7 +254,7 @@ export default function UpiSettings() {
   const handleDelete = (id: number) => {
     if (!confirm("Delete this UPI setting? Users won't see it anymore.")) return;
     deleteMutation.mutate(
-      { id },
+      { settingId: id },
       {
         onSuccess: () => {
           toast({ title: "UPI setting deleted" });

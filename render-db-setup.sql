@@ -131,17 +131,6 @@ CREATE TABLE IF NOT EXISTS game_settings (
 );
 
 -- ============================================================
--- SEED ADMIN USER (Username: Anuj Bishnoi, Password: Anujbishnoi@#000#@)
--- ============================================================
-INSERT INTO admin_users (username, password_hash, role)
-VALUES (
-  'Anuj Bishnoi',
-  '$2b$10$E/DDW22rkniSpaF4mznh7eyyNMJ73Wua3AfvetP0uUNRa3yUB2x2S',
-  'super_admin'
-)
-ON CONFLICT (username) DO NOTHING;
-
--- ============================================================
 -- SEED DEFAULT GAME SETTINGS
 -- ============================================================
 INSERT INTO game_settings (key, value) VALUES
