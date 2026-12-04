@@ -20,6 +20,13 @@ setupDatabase()
     });
   })
   .catch((err) => {
+    const errorText =
+      err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    const safeErrorText = errorText.replace(
+      /postgres(?:ql)?:\/\/[^\s"'<>]+/gi,
+      "[redacted PostgreSQL URL]",
+    );
+    console.error(`DATABASE_SETUP_FAILURE ${safeErrorText}`);
     logger.error({ err }, "Failed to setup database, exiting");
     process.exit(1);
   });
