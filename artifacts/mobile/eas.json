@@ -6,7 +6,9 @@
   "build": {
     "preview": {
       "distribution": "internal",
+      "pnpm": "10.26.1",
       "android": {
+        "image": "latest",
         "buildType": "apk",
         "gradleCommand": ":app:assembleRelease"
       },
@@ -15,7 +17,9 @@
       }
     },
     "production": {
+      "pnpm": "10.26.1",
       "android": {
+        "image": "latest",
         "buildType": "apk"
       },
       "env": {
