@@ -162,12 +162,19 @@ export async function setupDatabase(): Promise<void> {
 
     if (bootstrapUsername && bootstrapPassword) {
       const existingBootstrapAdmin = await client.query(
-        `SELECT id FROM admin_users WHERE username = $1`,
+        `SELECT id, role FROM admin_users WHERE username = $1`,
         [bootstrapUsername],
       );
+      const existingBootstrapAccount = existingBootstrapAdmin.rows[0];
+      const isLegacyAdmin =
+        existingBootstrapAccount &&
+        existingBootstrapAccount.id === legacyAdmin.rows[0]?.id;
+      const isExistingSuperAdmin =
+        existingBootstrapAccount?.role === "super_admin";
       if (
-        existingBootstrapAdmin.rows.length > 0 &&
-        existingBootstrapAdmin.rows[0].id !== legacyAdmin.rows[0]?.id
+        existingBootstrapAccount &&
+        !isLegacyAdmin &&
+        !isExistingSuperAdmin
       ) {
         throw new Error("ADMIN_BOOTSTRAP_USERNAME already belongs to another admin");
       }
