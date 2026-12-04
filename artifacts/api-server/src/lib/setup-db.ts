@@ -137,6 +137,14 @@ export async function setupDatabase(): Promise<void> {
       );
     `);
 
+    // CREATE TABLE IF NOT EXISTS does not update an existing table.
+    // Keep older deployments compatible with the current transaction schema.
+    await client.query(`
+      ALTER TABLE transactions
+        ADD COLUMN IF NOT EXISTS fee_amount DECIMAL(10,2) NOT NULL DEFAULT '0',
+        ADD COLUMN IF NOT EXISTS screenshot_url TEXT;
+    `);
+
     logger.info("All tables created/verified");
 
     const bootstrapUsername = process.env.ADMIN_BOOTSTRAP_USERNAME?.trim();
