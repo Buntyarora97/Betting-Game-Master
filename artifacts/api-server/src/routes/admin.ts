@@ -12,10 +12,24 @@ import {
   referralEarningsTable,
   gameSettingsTable,
 } from "@workspace/db";
-import { eq, desc, sql, like, and, gte, lte, or } from "drizzle-orm";
+import { eq, desc, sql, like, and, gte, lte, lt, or, inArray, isNotNull } from "drizzle-orm";
 import { authenticateAdmin } from "../middlewares/authenticate.js";
+import {
+  BASE_MIN_DEPOSIT,
+  BASE_MIN_WITHDRAWAL,
+  defaultGameSettings,
+  getGameSettings,
+} from "../lib/game-settings.js";
 
 const router = Router();
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function getIstDayStart(date: Date): Date {
+  const istDate = new Date(date.getTime() + IST_OFFSET_MS);
+  return new Date(
+    Date.UTC(istDate.getUTCFullYear(), istDate.getUTCMonth(), istDate.getUTCDate()) - IST_OFFSET_MS,
+  );
+}
 
 async function logAudit(adminId: number, action: string, details?: string, ip?: string) {
   await db.insert(auditLogsTable).values({ adminId, action, details, ipAddress: ip });
@@ -29,13 +43,13 @@ router.get("/admin/dashboard", authenticateAdmin, async (req, res): Promise<void
   const [walletResult] = await db.select({ total: sql<number>`sum(wallet_balance)` }).from(usersTable);
 
   // Today's stats
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = getIstDayStart(new Date());
+  const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
 
   const todayTxs = await db
     .select()
     .from(transactionsTable)
-    .where(gte(transactionsTable.createdAt, today));
+    .where(and(gte(transactionsTable.createdAt, today), lt(transactionsTable.createdAt, tomorrow)));
 
   const todayDeposits = todayTxs.filter((t) => t.type === "deposit" && t.status === "approved");
   const todayCollection = todayTxs.filter((t) => t.type === "bet").reduce((s, t) => s + Number(t.amount), 0);
@@ -50,19 +64,21 @@ router.get("/admin/dashboard", authenticateAdmin, async (req, res): Promise<void
     .from(transactionsTable)
     .where(and(eq(transactionsTable.type, "withdrawal"), eq(transactionsTable.status, "pending")));
 
+  const [todayUsersResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(usersTable)
+    .where(and(gte(usersTable.createdAt, today), lt(usersTable.createdAt, tomorrow)));
+
   // Weekly stats
   const weeklyStats = [];
   for (let i = 6; i >= 0; i--) {
-    const day = new Date();
-    day.setDate(day.getDate() - i);
-    day.setHours(0, 0, 0, 0);
-    const nextDay = new Date(day);
-    nextDay.setDate(day.getDate() + 1);
+    const day = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+    const nextDay = new Date(day.getTime() + 24 * 60 * 60 * 1000);
 
     const dayTxs = await db
       .select()
       .from(transactionsTable)
-      .where(and(gte(transactionsTable.createdAt, day), lte(transactionsTable.createdAt, nextDay)));
+      .where(and(gte(transactionsTable.createdAt, day), lt(transactionsTable.createdAt, nextDay)));
 
     const dayCollection = dayTxs.filter((t) => t.type === "bet").reduce((s, t) => s + Number(t.amount), 0);
     const dayPayout = dayTxs.filter((t) => t.type === "win").reduce((s, t) => s + Number(t.amount), 0);
@@ -70,10 +86,10 @@ router.get("/admin/dashboard", authenticateAdmin, async (req, res): Promise<void
     const [dayUsers] = await db
       .select({ count: sql<number>`count(*)` })
       .from(usersTable)
-      .where(and(gte(usersTable.createdAt, day), lte(usersTable.createdAt, nextDay)));
+      .where(and(gte(usersTable.createdAt, day), lt(usersTable.createdAt, nextDay)));
 
     weeklyStats.push({
-      date: day.toISOString().split("T")[0],
+      date: new Date(day.getTime() + IST_OFFSET_MS).toISOString().split("T")[0],
       collection: dayCollection,
       payout: dayPayout,
       users: Number(dayUsers?.count || 0),
@@ -100,7 +116,7 @@ router.get("/admin/dashboard", authenticateAdmin, async (req, res): Promise<void
 
   res.json({
     totalUsers: Number(totalUsersResult?.count || 0),
-    todayNewUsers: 0,
+    todayNewUsers: Number(todayUsersResult?.count || 0),
     totalWalletBalance: Number(walletResult?.total || 0),
     todayCollection,
     todayPayout,
@@ -161,6 +177,11 @@ router.get("/admin/users/:userId", authenticateAdmin, async (req, res): Promise<
   const raw = Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId;
   const userId = parseInt(raw, 10);
 
+  if (!Number.isInteger(userId) || userId <= 0) {
+    res.status(400).json({ message: "A valid user ID is required", success: false });
+    return;
+  }
+
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   if (!user) {
     res.status(404).json({ message: "User not found", success: false });
@@ -208,11 +229,45 @@ router.put("/admin/users/:userId", authenticateAdmin, async (req, res): Promise<
   const adminId = (req as any).admin.id;
   const raw = Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId;
   const userId = parseInt(raw, 10);
-  const { isBlocked, kycStatus } = req.body;
+  const { isBlocked, kycStatus } = req.body ?? {};
 
-  await db.update(usersTable).set({ isBlocked, kycStatus }).where(eq(usersTable.id, userId));
-  await logAudit(adminId, "update_user", `User ${userId} updated: blocked=${isBlocked}, kyc=${kycStatus}`, req.ip);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    res.status(400).json({ message: "A valid user ID is required", success: false });
+    return;
+  }
+  if (
+    (isBlocked !== undefined && typeof isBlocked !== "boolean") ||
+    (kycStatus !== undefined && !["pending", "verified", "rejected"].includes(kycStatus)) ||
+    (isBlocked === undefined && kycStatus === undefined)
+  ) {
+    res.status(400).json({ message: "Provide a valid block status or KYC status", success: false });
+    return;
+  }
 
+  const updates: { isBlocked?: boolean; kycStatus?: string } = {};
+  if (isBlocked !== undefined) updates.isBlocked = isBlocked;
+  if (kycStatus !== undefined) updates.kycStatus = kycStatus;
+
+  const updated = await db.transaction(async (transaction) => {
+    const [user] = await transaction
+      .update(usersTable)
+      .set(updates)
+      .where(eq(usersTable.id, userId))
+      .returning({ id: usersTable.id });
+    if (!user) return false;
+    await transaction.insert(auditLogsTable).values({
+      adminId,
+      action: "update_user",
+      details: `User ${userId} updated: ${JSON.stringify(updates)}`,
+      ipAddress: req.ip,
+    });
+    return true;
+  });
+
+  if (!updated) {
+    res.status(404).json({ message: "User not found", success: false });
+    return;
+  }
   res.json({ message: "User updated", success: true });
 });
 
@@ -221,34 +276,81 @@ router.put("/admin/users/:userId/wallet", authenticateAdmin, async (req, res): P
   const adminId = (req as any).admin.id;
   const raw = Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId;
   const userId = parseInt(raw, 10);
-  const { type, amount, reason } = req.body;
+  const { type, amount: rawAmount, reason: rawReason } = req.body ?? {};
+  const amount = Number(rawAmount);
+  const reason = typeof rawReason === "string" ? rawReason.trim() : "";
 
-  if (type === "credit") {
-    await db.update(usersTable).set({
-      walletBalance: sql`${usersTable.walletBalance} + ${amount}`,
-    }).where(eq(usersTable.id, userId));
-    await db.update(walletsTable).set({
-      balance: sql`${walletsTable.balance} + ${amount}`,
-    }).where(eq(walletsTable.userId, userId));
-  } else {
-    await db.update(usersTable).set({
-      walletBalance: sql`${usersTable.walletBalance} - ${amount}`,
-    }).where(eq(usersTable.id, userId));
-    await db.update(walletsTable).set({
-      balance: sql`${walletsTable.balance} - ${amount}`,
-    }).where(eq(walletsTable.userId, userId));
+  if (
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    !["credit", "debit"].includes(type) ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    amount > 99_999_999.99 ||
+    !/^\d+(?:\.\d{1,2})?$/.test(String(rawAmount)) ||
+    !reason ||
+    reason.length > 500
+  ) {
+    res.status(400).json({ message: "Enter a valid user, adjustment, amount, and reason", success: false });
+    return;
   }
 
-  await db.insert(transactionsTable).values({
-    userId,
-    type: type === "credit" ? "bonus" : "bet",
-    amount: String(amount),
-    status: "completed",
-    reason,
+  const result = await db.transaction(async (transaction) => {
+    const [user] = await transaction
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, userId))
+      .for("update");
+    if (!user) return { kind: "not-found" as const };
+
+    const currentBalance = Number(user.walletBalance);
+    if (type === "debit" && currentBalance < amount) {
+      return { kind: "insufficient" as const };
+    }
+    const newBalance = Number((currentBalance + (type === "credit" ? amount : -amount)).toFixed(2));
+    await transaction
+      .update(usersTable)
+      .set({ walletBalance: newBalance.toFixed(2) })
+      .where(eq(usersTable.id, userId));
+
+    const [wallet] = await transaction
+      .select()
+      .from(walletsTable)
+      .where(eq(walletsTable.userId, userId))
+      .for("update");
+    if (wallet) {
+      await transaction.update(walletsTable)
+        .set({ balance: newBalance.toFixed(2) })
+        .where(eq(walletsTable.userId, userId));
+    } else {
+      await transaction.insert(walletsTable).values({ userId, balance: newBalance.toFixed(2) });
+    }
+
+    await transaction.insert(transactionsTable).values({
+      userId,
+      type: "wallet_adjustment",
+      amount: amount.toFixed(2),
+      status: "completed",
+      reason,
+    });
+    await transaction.insert(auditLogsTable).values({
+      adminId,
+      action: "wallet_adjust",
+      details: `User ${userId} wallet ${type} ₹${amount.toFixed(2)}: ${reason}`,
+      ipAddress: req.ip,
+    });
+    return { kind: "updated" as const, balance: newBalance };
   });
 
-  await logAudit(adminId, "wallet_adjust", `User ${userId} wallet ${type} ₹${amount}: ${reason}`, req.ip);
-  res.json({ message: "Wallet adjusted", success: true });
+  if (result.kind === "not-found") {
+    res.status(404).json({ message: "User not found", success: false });
+    return;
+  }
+  if (result.kind === "insufficient") {
+    res.status(400).json({ message: "Insufficient wallet balance", success: false });
+    return;
+  }
+  res.json({ message: "Wallet adjusted", success: true, balance: result.balance });
 });
 
 // GET /admin/games
@@ -390,20 +492,40 @@ router.post("/admin/games/preset-result", authenticateAdmin, async (req, res): P
 router.post("/admin/games/open", authenticateAdmin, async (req, res): Promise<void> => {
   const adminId = (req as any).admin.id;
   try {
-    // Close any existing live/upcoming game first
-    await db.update(gamesTable)
-      .set({ status: "closed" })
-      .where(sql`${gamesTable.status} IN ('live', 'upcoming')`);
-
     const scheduledAt = new Date();
-    const [game] = await db.insert(gamesTable).values({
-      scheduledAt,
-      status: "live",
-      totalCollection: "0",
-      totalPayout: "0",
-    }).returning();
+    const result = await db.transaction(async (transaction) => {
+      await transaction.execute(sql`SELECT pg_advisory_xact_lock(305251)`);
+      const [activeGame] = await transaction
+        .select({ id: gamesTable.id, status: gamesTable.status })
+        .from(gamesTable)
+        .where(sql`${gamesTable.status} IN ('live', 'upcoming')`)
+        .orderBy(desc(gamesTable.scheduledAt))
+        .limit(1);
+      if (activeGame) return { kind: "already-active" as const, activeGame };
 
-    await logAudit(adminId, "open_game", `Game #${game.id} opened at ${scheduledAt.toISOString()}`, req.ip);
+      const [game] = await transaction.insert(gamesTable).values({
+        scheduledAt,
+        status: "live",
+        totalCollection: "0",
+        totalPayout: "0",
+      }).returning();
+      await transaction.insert(auditLogsTable).values({
+        adminId,
+        action: "open_game",
+        details: `Game #${game.id} opened at ${scheduledAt.toISOString()}`,
+        ipAddress: req.ip,
+      });
+      return { kind: "opened" as const, game };
+    });
+    if (result.kind === "already-active") {
+      res.status(409).json({
+        message: `Game #${result.activeGame.id} is already ${result.activeGame.status}; finish it before opening another.`,
+        success: false,
+        activeGameId: result.activeGame.id,
+      });
+      return;
+    }
+    const { game } = result;
     res.status(201).json({ id: game.id, scheduledAt: game.scheduledAt, status: game.status });
   } catch (err: any) {
     res.status(500).json({ message: err?.message || "Failed to open game", success: false });
@@ -414,66 +536,135 @@ router.post("/admin/games/open", authenticateAdmin, async (req, res): Promise<vo
 router.post("/admin/games/declare-result", authenticateAdmin, async (req, res): Promise<void> => {
   const adminId = (req as any).admin.id;
   const { gameId, winningColor, winningNumber, isAuto } = req.body;
-
-  const [game] = await db.select().from(gamesTable).where(eq(gamesTable.id, gameId));
-  if (!game) {
-    res.status(404).json({ message: "Game not found", success: false });
+  const parsedGameId = Number(gameId);
+  const parsedWinningNumber = Number(winningNumber);
+  if (
+    !Number.isInteger(parsedGameId) ||
+    parsedGameId <= 0 ||
+    !["red", "yellow", "green"].includes(winningColor) ||
+    !Number.isInteger(parsedWinningNumber) ||
+    parsedWinningNumber < 0 ||
+    parsedWinningNumber > 9
+  ) {
+    res.status(400).json({ message: "Enter a valid game, color, and winning number", success: false });
     return;
   }
 
-  // Get all bets for this game
-  const allBets = await db.select().from(betsTable).where(eq(betsTable.gameId, gameId));
+  const result = await db.transaction(async (transaction) => {
+    const [game] = await transaction
+      .select()
+      .from(gamesTable)
+      .where(eq(gamesTable.id, parsedGameId))
+      .for("update");
+    if (!game) return { kind: "not-found" as const };
+    if (game.status === "closed") return { kind: "already-processed" as const };
 
-  let totalPayout = 0;
+    const pendingBets = await transaction
+      .select()
+      .from(betsTable)
+      .where(and(eq(betsTable.gameId, parsedGameId), eq(betsTable.status, "pending")))
+      .for("update");
+    const outcomes = pendingBets.map((bet) => {
+      const won = (bet.betType === "color" && bet.selection === winningColor) ||
+        (bet.betType === "number" && Number(bet.selection) === parsedWinningNumber);
+      return { bet, won, amount: Number(bet.amount), winAmount: won ? Number(bet.potentialWin) : 0 };
+    });
 
-  // Process each bet
-  for (const bet of allBets) {
-    let won = false;
-    if (bet.betType === "color" && bet.selection === winningColor) won = true;
-    if (bet.betType === "number" && parseInt(bet.selection, 10) === winningNumber) won = true;
-
-    if (won) {
-      const winAmount = Number(bet.potentialWin);
-      totalPayout += winAmount;
-
-      // Credit winner
-      await db.update(usersTable).set({
-        walletBalance: sql`${usersTable.walletBalance} + ${winAmount}`,
-      }).where(eq(usersTable.id, bet.userId));
-
-      await db.update(walletsTable).set({
-        balance: sql`${walletsTable.balance} + ${winAmount}`,
-        totalWon: sql`${walletsTable.totalWon} + ${winAmount}`,
-      }).where(eq(walletsTable.userId, bet.userId));
-
-      await db.insert(transactionsTable).values({
-        userId: bet.userId,
-        type: "win",
-        amount: String(winAmount),
-        status: "completed",
-      });
-
-      await db.update(betsTable).set({ status: "won" }).where(eq(betsTable.id, bet.id));
-    } else {
-      await db.update(betsTable).set({ status: "lost" }).where(eq(betsTable.id, bet.id));
-      await db.update(walletsTable).set({
-        totalLost: sql`${walletsTable.totalLost} + ${bet.amount}`,
-      }).where(eq(walletsTable.userId, bet.userId));
+    const userTotals = new Map<number, { won: number; lost: number }>();
+    for (const outcome of outcomes) {
+      const totals = userTotals.get(outcome.bet.userId) ?? { won: 0, lost: 0 };
+      if (outcome.won) totals.won += outcome.winAmount;
+      else totals.lost += outcome.amount;
+      userTotals.set(outcome.bet.userId, totals);
     }
+
+    const sortedUserTotals = [...userTotals.entries()].sort(([left], [right]) => left - right);
+    const lockedUsers = new Map<number, typeof usersTable.$inferSelect>();
+    for (const [userId] of sortedUserTotals) {
+      const [user] = await transaction
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.id, userId))
+        .for("update");
+      if (!user) return { kind: "user-not-found" as const, userId };
+      lockedUsers.set(userId, user);
+    }
+
+    for (const [userId, totals] of sortedUserTotals) {
+      const user = lockedUsers.get(userId)!;
+      const newBalance = Number((Number(user.walletBalance) + totals.won).toFixed(2));
+      await transaction.update(usersTable)
+        .set({ walletBalance: newBalance.toFixed(2) })
+        .where(eq(usersTable.id, userId));
+
+      const [wallet] = await transaction
+        .select()
+        .from(walletsTable)
+        .where(eq(walletsTable.userId, userId))
+        .for("update");
+      if (wallet) {
+        await transaction.update(walletsTable)
+          .set({
+            balance: newBalance.toFixed(2),
+            totalWon: sql`${walletsTable.totalWon} + ${totals.won}`,
+            totalLost: sql`${walletsTable.totalLost} + ${totals.lost}`,
+          })
+          .where(eq(walletsTable.userId, userId));
+      } else {
+        await transaction.insert(walletsTable).values({
+          userId,
+          balance: newBalance.toFixed(2),
+          totalWon: totals.won.toFixed(2),
+          totalLost: totals.lost.toFixed(2),
+        });
+      }
+    }
+
+    let totalPayout = 0;
+    for (const outcome of outcomes) {
+      await transaction.update(betsTable)
+        .set({ status: outcome.won ? "won" : "lost" })
+        .where(eq(betsTable.id, outcome.bet.id));
+      if (outcome.won) {
+        totalPayout += outcome.winAmount;
+        await transaction.insert(transactionsTable).values({
+          userId: outcome.bet.userId,
+          type: "win",
+          amount: outcome.winAmount.toFixed(2),
+          status: "completed",
+        });
+      }
+    }
+
+    await transaction.update(gamesTable).set({
+      winningColor,
+      winningNumber: parsedWinningNumber,
+      status: "closed",
+      declaredBy: isAuto === true ? "auto" : String(adminId),
+      totalPayout: totalPayout.toFixed(2),
+    }).where(eq(gamesTable.id, parsedGameId));
+    await transaction.insert(auditLogsTable).values({
+      adminId,
+      action: "declare_result",
+      details: `Game ${parsedGameId}: ${winningColor} #${parsedWinningNumber}, payout ₹${totalPayout.toFixed(2)}`,
+      ipAddress: req.ip,
+    });
+    return { kind: "processed" as const, totalPayout };
+  });
+
+  if (result.kind === "not-found") {
+    res.status(404).json({ message: "Game not found", success: false });
+    return;
   }
-
-  // Update game
-  await db.update(gamesTable).set({
-    winningColor,
-    winningNumber,
-    status: "closed",
-    declaredBy: isAuto ? "auto" : String(adminId),
-    totalPayout: String(totalPayout),
-  }).where(eq(gamesTable.id, gameId));
-
-  await logAudit(adminId, "declare_result", `Game ${gameId}: ${winningColor} #${winningNumber}, payout ₹${totalPayout}`, req.ip);
-
-  res.json({ message: "Result declared and winnings distributed", success: true });
+  if (result.kind === "already-processed") {
+    res.status(409).json({ message: "This game result has already been processed", success: false });
+    return;
+  }
+  if (result.kind === "user-not-found") {
+    res.status(409).json({ message: `Cannot settle a bet for missing user ${result.userId}`, success: false });
+    return;
+  }
+  res.json({ message: "Result declared and winnings distributed", success: true, totalPayout: result.totalPayout });
 });
 
 // GET /admin/deposits
@@ -821,14 +1012,57 @@ router.delete("/admin/upi-settings/:settingId", authenticateAdmin, async (req, r
 
 // GET /admin/referrals
 router.get("/admin/referrals", authenticateAdmin, async (req, res): Promise<void> => {
-  const [totalResult] = await db.select({ count: sql<number>`count(*)` }).from(referralEarningsTable);
-  const [commissionResult] = await db.select({ total: sql<number>`sum(amount)` }).from(referralEarningsTable).where(eq(referralEarningsTable.status, "paid"));
-
-  const topReferrers = await db
-    .select()
+  const [totalResult] = await db
+    .select({ count: sql<number>`count(*)` })
     .from(usersTable)
-    .orderBy(desc(usersTable.createdAt))
-    .limit(10);
+    .where(isNotNull(usersTable.referredBy));
+  const [commissionResult] = await db
+    .select({ total: sql<number>`coalesce(sum(${referralEarningsTable.amount}), 0)` })
+    .from(referralEarningsTable)
+    .where(eq(referralEarningsTable.status, "paid"));
+  const referralCounts = await db
+    .select({
+      referrerId: usersTable.referredBy,
+      count: sql<number>`count(*)`,
+    })
+    .from(usersTable)
+    .where(isNotNull(usersTable.referredBy))
+    .groupBy(usersTable.referredBy);
+  const topIds = referralCounts
+    .filter((row): row is typeof row & { referrerId: number } => row.referrerId !== null)
+    .sort((left, right) => Number(right.count) - Number(left.count))
+    .slice(0, 10)
+    .map((row) => row.referrerId);
+
+  const topReferrers = topIds.length > 0
+    ? await db.select().from(usersTable).where(inArray(usersTable.id, topIds))
+    : [];
+  const commissionByReferrer = topIds.length > 0
+    ? await db
+        .select({
+          referrerId: referralEarningsTable.referrerId,
+          total: sql<number>`coalesce(sum(${referralEarningsTable.amount}), 0)`,
+        })
+        .from(referralEarningsTable)
+        .where(and(inArray(referralEarningsTable.referrerId, topIds), eq(referralEarningsTable.status, "paid")))
+        .groupBy(referralEarningsTable.referrerId)
+    : [];
+  const betsByReferrer = topIds.length > 0
+    ? await db
+        .select({
+          referrerId: usersTable.referredBy,
+          total: sql<number>`coalesce(sum(${betsTable.amount}), 0)`,
+        })
+        .from(usersTable)
+        .innerJoin(betsTable, eq(betsTable.userId, usersTable.id))
+        .where(inArray(usersTable.referredBy, topIds))
+        .groupBy(usersTable.referredBy)
+    : [];
+  const countByReferrer = new Map(
+    referralCounts.map((row) => [Number(row.referrerId), Number(row.count)]),
+  );
+  const commissionMap = new Map(commissionByReferrer.map((row) => [row.referrerId, Number(row.total)]));
+  const betsMap = new Map(betsByReferrer.map((row) => [Number(row.referrerId), Number(row.total)]));
 
   res.json({
     totalReferrals: Number(totalResult?.count || 0),
@@ -838,8 +1072,9 @@ router.get("/admin/referrals", authenticateAdmin, async (req, res): Promise<void
       name: u.name,
       mobile: u.mobile,
       joinedAt: u.createdAt,
-      totalBets: 0,
-      commissionEarned: 0,
+      referralCount: countByReferrer.get(u.id) || 0,
+      totalBets: betsMap.get(u.id) || 0,
+      commissionEarned: commissionMap.get(u.id) || 0,
     })),
   });
 });
@@ -899,40 +1134,73 @@ router.get("/admin/analytics", authenticateAdmin, async (req, res): Promise<void
 
 // GET /admin/game-settings
 router.get("/admin/game-settings", authenticateAdmin, async (req, res): Promise<void> => {
-  const settings = await db.select().from(gameSettingsTable);
-  const map: Record<string, string> = {};
-  for (const s of settings) map[s.key] = s.value;
-
-  res.json({
-    minBetAmount: Number(map["minBetAmount"] || "10"),
-    maxBetAmount: Number(map["maxBetAmount"] || "10000"),
-    colorMultiplier: Number(map["colorMultiplier"] || "2"),
-    numberMultiplier: Number(map["numberMultiplier"] || "9"),
-    bettingWindowMinutes: Number(map["bettingWindowMinutes"] || "5"),
-    minDeposit: Number(map["minDeposit"] || "100"),
-    minWithdrawal: Number(map["minWithdrawal"] || "100"),
-    signupBonus: Number(map["signupBonus"] || "25"),
-    referrerBonus: Number(map["referrerBonus"] || "50"),
-    bettingCommission: Number(map["bettingCommission"] || "1"),
-    level2Commission: Number(map["level2Commission"] || "0.5"),
-  });
+  res.json(await getGameSettings());
 });
 
 // PUT /admin/game-settings
 router.put("/admin/game-settings", authenticateAdmin, async (req, res): Promise<void> => {
   const adminId = (req as any).admin.id;
-  const settings = req.body;
-
-  for (const [key, value] of Object.entries(settings)) {
-    const existing = await db.select().from(gameSettingsTable).where(eq(gameSettingsTable.key, key));
-    if (existing.length > 0) {
-      await db.update(gameSettingsTable).set({ value: String(value) }).where(eq(gameSettingsTable.key, key));
-    } else {
-      await db.insert(gameSettingsTable).values({ key, value: String(value) });
-    }
+  const body = req.body;
+  const validKeys = Object.keys(defaultGameSettings);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    res.status(400).json({ message: "Settings must be an object", success: false });
+    return;
   }
 
-  await logAudit(adminId, "update_game_settings", "Game settings updated", req.ip);
+  const unknownKeys = Object.keys(body).filter((key) => !validKeys.includes(key));
+  if (unknownKeys.length > 0) {
+    res.status(400).json({ message: `Unknown setting: ${unknownKeys[0]}`, success: false });
+    return;
+  }
+
+  const current = await getGameSettings();
+  const parsedEntries = Object.entries(body).map(([key, value]) => [key, Number(value)] as const);
+  if (parsedEntries.some(([, value]) => !Number.isFinite(value))) {
+    res.status(400).json({ message: "Every setting must be a valid number", success: false });
+    return;
+  }
+  const settings = { ...current, ...Object.fromEntries(parsedEntries) } as typeof defaultGameSettings;
+
+  if (
+    settings.minBetAmount < 1 ||
+    settings.maxBetAmount < settings.minBetAmount ||
+    settings.colorMultiplier <= 0 ||
+    settings.numberMultiplier <= 0 ||
+    !Number.isInteger(settings.bettingWindowMinutes) ||
+    settings.bettingWindowMinutes < 1 ||
+    settings.minDeposit < BASE_MIN_DEPOSIT ||
+    settings.minWithdrawal < BASE_MIN_WITHDRAWAL ||
+    settings.signupBonus < 0 ||
+    settings.referrerBonus < 0 ||
+    settings.bettingCommission < 0 ||
+    settings.bettingCommission > 100 ||
+    settings.level2Commission < 0 ||
+    settings.level2Commission > 100
+  ) {
+    res.status(400).json({
+      message: `Check the limits: deposits must be at least ₹${BASE_MIN_DEPOSIT}, withdrawals at least ₹${BASE_MIN_WITHDRAWAL}, and all values must be in range.`,
+      success: false,
+    });
+    return;
+  }
+
+  await db.transaction(async (transaction) => {
+    for (const [key, value] of parsedEntries) {
+      await transaction.insert(gameSettingsTable)
+        .values({ key, value: String(value) })
+        .onConflictDoUpdate({
+          target: gameSettingsTable.key,
+          set: { value: String(value), updatedAt: new Date() },
+        });
+    }
+    await transaction.insert(auditLogsTable).values({
+      adminId,
+      action: "update_game_settings",
+      details: `Game settings updated: ${JSON.stringify(Object.fromEntries(parsedEntries))}`,
+      ipAddress: req.ip,
+    });
+  });
+
   res.json(settings);
 });
 

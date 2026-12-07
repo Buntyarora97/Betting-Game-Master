@@ -4,6 +4,7 @@ import { transactionsTable, upiSettingsTable, usersTable, walletsTable } from "@
 import { and, eq, sql } from "drizzle-orm";
 import { authenticate } from "../middlewares/authenticate.js";
 import { logger } from "../lib/logger.js";
+import { getGameSettings } from "../lib/game-settings.js";
 
 const router = Router();
 
@@ -14,15 +15,16 @@ router.post("/payment/deposit-request", authenticate, async (req, res): Promise<
     const { amount, referenceId, screenshotUrl } = req.body;
     const parsedAmount = Number(amount);
     const amountText = String(amount);
+    const { minDeposit } = await getGameSettings();
 
     if (
       !Number.isFinite(parsedAmount) ||
-      parsedAmount < 1 ||
+      parsedAmount < minDeposit ||
       parsedAmount > 99_999_999.99 ||
       !/^\d+(?:\.\d{1,2})?$/.test(amountText)
     ) {
       res.status(400).json({
-        message: "Enter a deposit amount from ₹1 to ₹99,999,999.99 with up to two decimal places",
+        message: `Enter a deposit amount from ₹${minDeposit} to ₹99,999,999.99 with up to two decimal places`,
         success: false,
       });
       return;
@@ -73,15 +75,16 @@ router.post("/payment/withdrawal-request", authenticate, async (req, res): Promi
     const userId = (req as any).user.id;
     const rawAmount = req.body?.amount;
     const amount = Number(rawAmount);
+    const { minWithdrawal } = await getGameSettings();
 
     if (
       !Number.isFinite(amount) ||
-      amount < 100 ||
+      amount < minWithdrawal ||
       amount > 99_999_999.99 ||
       !/^\d+(?:\.\d{1,2})?$/.test(String(rawAmount))
     ) {
       res.status(400).json({
-        message: "Enter a withdrawal amount from ₹100 with up to two decimal places",
+        message: `Enter a withdrawal amount from ₹${minWithdrawal} with up to two decimal places`,
         success: false,
       });
       return;
@@ -182,6 +185,16 @@ router.get("/payment/upi-details", authenticate, async (req, res): Promise<void>
     });
   } catch (err: any) {
     res.status(500).json({ message: err?.message || "Failed", success: false });
+  }
+});
+
+router.get("/payment/limits", authenticate, async (_req, res): Promise<void> => {
+  try {
+    const { minDeposit, minWithdrawal } = await getGameSettings();
+    res.json({ minDeposit, minWithdrawal });
+  } catch (err: any) {
+    logger.error({ err }, "Get wallet limits error");
+    res.status(500).json({ message: "Wallet limits could not be loaded", success: false });
   }
 });
 

@@ -50,6 +50,7 @@ export default function Withdrawals() {
   };
 
   const transactions = (data as any)?.transactions || [];
+  const total = Number((data as any)?.total || 0);
 
   return (
     <div className="space-y-6">
@@ -155,12 +156,12 @@ export default function Withdrawals() {
                 </Table>
               </div>
               <div className="flex items-center justify-between pt-4">
-                <div className="text-sm text-muted-foreground">Page {page}</div>
+                <div className="text-sm text-muted-foreground">Page {page} · {total} total</div>
                 <div className="flex space-x-2">
                   <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
                     Previous
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setPage((p) => p + 1)} disabled={transactions.length < 20}>
+                  <Button variant="outline" size="sm" onClick={() => setPage((p) => p + 1)} disabled={page * 20 >= total}>
                     Next
                   </Button>
                 </div>

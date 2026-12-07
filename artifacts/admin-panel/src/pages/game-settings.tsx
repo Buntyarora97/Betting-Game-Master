@@ -25,7 +25,7 @@ export default function GameSettings() {
     numberMultiplier: "9",
     bettingWindowMinutes: "5",
     minDeposit: "100",
-    minWithdrawal: "100",
+    minWithdrawal: "500",
     signupBonus: "25",
     referrerBonus: "50",
     bettingCommission: "1",
@@ -41,7 +41,7 @@ export default function GameSettings() {
         numberMultiplier: String(settings.numberMultiplier ?? 9),
         bettingWindowMinutes: String(settings.bettingWindowMinutes ?? 5),
         minDeposit: String(settings.minDeposit ?? 100),
-        minWithdrawal: String(settings.minWithdrawal ?? 100),
+        minWithdrawal: String(settings.minWithdrawal ?? 500),
         signupBonus: String(settings.signupBonus ?? 25),
         referrerBonus: String(settings.referrerBonus ?? 50),
         bettingCommission: String(settings.bettingCommission ?? 1),
@@ -62,10 +62,21 @@ export default function GameSettings() {
       });
       return;
     }
-    if (numeric.minBetAmount > numeric.maxBetAmount || numeric.bettingWindowMinutes === 0) {
+    if (
+      numeric.minBetAmount < 1 ||
+      numeric.minBetAmount > numeric.maxBetAmount ||
+      numeric.colorMultiplier <= 0 ||
+      numeric.numberMultiplier <= 0 ||
+      !Number.isInteger(numeric.bettingWindowMinutes) ||
+      numeric.bettingWindowMinutes < 1 ||
+      numeric.minDeposit < 100 ||
+      numeric.minWithdrawal < 500 ||
+      numeric.bettingCommission > 100 ||
+      numeric.level2Commission > 100
+    ) {
       toast({
-        title: "Check the betting limits",
-        description: "Maximum bet must be at least the minimum, and the betting window must be greater than zero.",
+        title: "Check the limits",
+        description: "Minimum deposit is ₹100, minimum withdrawal is ₹500, maximum bet must be at least the minimum, and multipliers/window/commission must be valid.",
         variant: "destructive",
       });
       return;
@@ -126,8 +137,8 @@ export default function GameSettings() {
           <Card>
             <CardHeader><CardTitle>Deposits & Withdrawals</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <Field label="Minimum Deposit (₹)" field="minDeposit" />
-              <Field label="Minimum Withdrawal (₹)" field="minWithdrawal" />
+              <Field label="Minimum Deposit (₹)" field="minDeposit" hint="Must be at least ₹100; this is enforced by the API and mobile app." />
+              <Field label="Minimum Withdrawal (₹)" field="minWithdrawal" hint="Must be at least ₹500; this is enforced by the API and mobile app." />
             </CardContent>
           </Card>
 
