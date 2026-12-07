@@ -125,7 +125,7 @@ export default function Users() {
                     variant="outline" 
                     size="sm"
                     onClick={() => setPage(p => p + 1)}
-                    disabled={data.users.length < 20}
+                    disabled={page * 20 >= Number(data.total || 0)}
                   >
                     Next
                   </Button>

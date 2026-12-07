@@ -252,7 +252,7 @@ export interface PlaceBetBody {
 
 export interface DepositRequestBody {
   /**
-     * @minimum 1
+     * @minimum 100
      * @maximum 99999999.99
      */
   amount: number;
@@ -271,7 +271,7 @@ export const WithdrawalRequestBodyMethod = {
 
 export interface WithdrawalRequestBody {
   /**
-     * @minimum 100
+     * @minimum 500
      * @maximum 99999999.99
      */
   amount: number;
@@ -285,6 +285,13 @@ export interface UpiDetails {
   /** @nullable */
   qrImageUrl?: string | null;
   displayName?: string;
+}
+
+export interface PaymentLimits {
+  /** @minimum 100 */
+  minDeposit: number;
+  /** @minimum 500 */
+  minWithdrawal: number;
 }
 
 export interface UpiSetting {
@@ -474,7 +481,9 @@ export interface GameSettings {
   colorMultiplier: number;
   numberMultiplier: number;
   bettingWindowMinutes: number;
+  /** @minimum 100 */
   minDeposit: number;
+  /** @minimum 500 */
   minWithdrawal: number;
   signupBonus?: number;
   referrerBonus?: number;

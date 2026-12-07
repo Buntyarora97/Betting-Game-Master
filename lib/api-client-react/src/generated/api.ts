@@ -57,6 +57,7 @@ import type {
   LiveBetDistribution,
   LoginBody,
   MessageResponse,
+  PaymentLimits,
   PlaceBetBody,
   ReferralData,
   RefreshTokenBody,
@@ -1907,6 +1908,107 @@ export function useGetUpiDetails<TData = Awaited<ReturnType<typeof getUpiDetails
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetUpiDetailsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPaymentLimitsUrl = () => {
+
+
+
+
+  return `/api/payment/limits`
+}
+
+/**
+ * @summary Get wallet minimum amounts
+ */
+export const getPaymentLimits = async ( options?: Parameters<typeof customFetch>[1]): Promise<PaymentLimits> => {
+
+  return customFetch<PaymentLimits>(getGetPaymentLimitsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPaymentLimitsQueryKey = () => {
+    return [
+    `/api/payment/limits`
+    ] as const;
+    }
+
+
+export const getGetPaymentLimitsQueryOptions = <TData = Awaited<ReturnType<typeof getPaymentLimits>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentLimits>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPaymentLimitsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPaymentLimits>>> = ({ signal }) => getPaymentLimits({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPaymentLimits>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPaymentLimitsQueryResult = NonNullable<Awaited<ReturnType<typeof getPaymentLimits>>>
+export type GetPaymentLimitsQueryError = ErrorType<unknown>
+
+
+/** @summary Get wallet minimum amounts */
+export function useGetPaymentLimits<TData = Awaited<ReturnType<typeof getPaymentLimits>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentLimits>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPaymentLimits>>,
+          TError,
+          Awaited<ReturnType<typeof getPaymentLimits>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get wallet minimum amounts */
+export function useGetPaymentLimits<TData = Awaited<ReturnType<typeof getPaymentLimits>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentLimits>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPaymentLimits>>,
+          TError,
+          Awaited<ReturnType<typeof getPaymentLimits>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get wallet minimum amounts */
+export function useGetPaymentLimits<TData = Awaited<ReturnType<typeof getPaymentLimits>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentLimits>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get wallet minimum amounts */
+export function useGetPaymentLimits<TData = Awaited<ReturnType<typeof getPaymentLimits>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPaymentLimits>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPaymentLimitsQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

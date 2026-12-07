@@ -13,12 +13,14 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import QRCode from "react-native-qrcode-svg";
+import * as IntentLauncher from "expo-intent-launcher";
 import {
   useGetWallet,
   useGetTransactions,
   useCreateDepositRequest,
   useCreateWithdrawalRequest,
   useGetUpiDetails,
+  useGetPaymentLimits,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -26,9 +28,26 @@ import * as Haptics from "expo-haptics";
 import { format } from "date-fns";
 
 type TabType = "overview" | "deposit" | "withdraw";
-const MIN_DEPOSIT_AMOUNT = 1;
+type UpiProvider = "paytm" | "googlePay" | "bharatPe" | "other";
 const MAX_DEPOSIT_AMOUNT = 99_999_999.99;
 const WITHDRAWAL_FEE_RATE_PERCENT = 3;
+const UPI_PROVIDERS: {
+  id: UpiProvider;
+  name: string;
+  mark: string;
+  color: string;
+  packageName?: string;
+}[] = [
+  { id: "paytm", name: "Paytm", mark: "P", color: "#00A5EC", packageName: "net.one97.paytm" },
+  { id: "googlePay", name: "Google Pay", mark: "G", color: "#4285F4", packageName: "com.google.android.apps.nbu.paisa.user" },
+  { id: "bharatPe", name: "BharatPe", mark: "B", color: "#5D3FD3", packageName: "com.postpe.app" },
+  { id: "other", name: "Other UPI", mark: "↗", color: "#D4AF37" },
+];
+
+function createPaymentReference() {
+  const randomPart = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, "0");
+  return `3B${Date.now().toString(36).toUpperCase()}${randomPart}`;
+}
 
 function createUpiPaymentUri(
   upiId: string,
@@ -82,6 +101,7 @@ export default function WalletScreen() {
     isLoading: isUpiLoading,
     error: upiError,
   } = useGetUpiDetails({ query: { enabled: isAuthenticated && tab === "deposit" } });
+  const { data: limitsData } = useGetPaymentLimits({ query: { enabled: isAuthenticated } });
 
   const depositMutation = useCreateDepositRequest();
   const withdrawMutation = useCreateWithdrawalRequest();
@@ -89,19 +109,22 @@ export default function WalletScreen() {
   const wallet = walletData as any;
   const txs = (txData as any)?.transactions || [];
   const upi = upiData as any;
+  const limits = limitsData as any;
+  const minDepositAmount = Math.max(100, Number(limits?.minDeposit ?? 100));
+  const minWithdrawalAmount = Math.max(500, Number(limits?.minWithdrawal ?? 500));
   const normalizedDepositAmount = depositAmount.trim();
   const parsedDepositAmount = Number(normalizedDepositAmount);
   const isDepositAmountValid =
     /^\d+(?:\.\d{1,2})?$/.test(normalizedDepositAmount) &&
     Number.isFinite(parsedDepositAmount) &&
-    parsedDepositAmount >= MIN_DEPOSIT_AMOUNT &&
+    parsedDepositAmount >= minDepositAmount &&
     parsedDepositAmount <= MAX_DEPOSIT_AMOUNT;
   const normalizedWithdrawAmount = withdrawAmount.trim();
   const parsedWithdrawAmount = Number(normalizedWithdrawAmount);
   const isWithdrawAmountValid =
     /^\d+(?:\.\d{1,2})?$/.test(normalizedWithdrawAmount) &&
     Number.isFinite(parsedWithdrawAmount) &&
-    parsedWithdrawAmount >= 100 &&
+    parsedWithdrawAmount >= minWithdrawalAmount &&
     parsedWithdrawAmount <= MAX_DEPOSIT_AMOUNT;
   const withdrawAmountPaise = Math.round(parsedWithdrawAmount * 100);
   const withdrawFeePaise = Math.round((withdrawAmountPaise * WITHDRAWAL_FEE_RATE_PERCENT) / 100);
@@ -127,11 +150,11 @@ export default function WalletScreen() {
 
   const handleDeposit = async () => {
     if (!isDepositAmountValid) {
-      Alert.alert("Invalid amount", "Enter an amount from ₹1 with no more than two decimal places.");
+      Alert.alert("Invalid amount", `Enter an amount from ₹${minDepositAmount} with no more than two decimal places.`);
       return;
     }
     if (!qrReference || !upiPaymentUri) {
-      Alert.alert("Generate payment QR", "Generate a new QR for this amount before submitting the deposit.");
+      Alert.alert("UPI payment unavailable", "Choose a UPI app or display the payment QR before submitting.");
       return;
     }
     if (!depositRef.trim()) {
@@ -154,32 +177,54 @@ export default function WalletScreen() {
     }
   };
 
-  const handleGeneratePaymentQr = () => {
+  const handleOpenUpiApp = async (providerId: UpiProvider) => {
     if (!isDepositAmountValid) {
-      Alert.alert("Invalid amount", "Enter an amount from ₹1 with no more than two decimal places.");
+      Alert.alert("Invalid amount", `Enter an amount from ₹${minDepositAmount} with no more than two decimal places.`);
       return;
     }
     if (!upi?.upiId) {
       Alert.alert("UPI unavailable", "An active UPI ID is not configured yet. Please contact support.");
       return;
     }
-    const randomPart = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, "0");
-    setQrReference(`3B${Date.now().toString(36).toUpperCase()}${randomPart}`);
-  };
+    const reference = qrReference || createPaymentReference();
+    const paymentUri = createUpiPaymentUri(
+      upi.upiId,
+      upi.displayName || "3 Batti",
+      parsedDepositAmount,
+      reference,
+    );
+    if (!qrReference) setQrReference(reference);
+    const provider = UPI_PROVIDERS.find((candidate) => candidate.id === providerId);
 
-  const handleOpenUpiApp = async () => {
-    if (!upiPaymentUri) return;
     try {
-      await Linking.openURL(upiPaymentUri);
+      if (Platform.OS === "android") {
+        await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+          data: paymentUri,
+          ...(provider?.packageName ? { packageName: provider.packageName } : {}),
+        });
+        return;
+      }
+      await Linking.openURL(paymentUri);
     } catch {
-      Alert.alert("Could not open a UPI app", "Scan this QR with Paytm or another UPI app instead.");
+      try {
+        if (Platform.OS === "android") {
+          await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: paymentUri });
+          return;
+        }
+        await Linking.openURL(paymentUri);
+      } catch {
+        Alert.alert(
+          "Could not open a UPI app",
+          "The amount-prefilled QR is ready below. Scan it with any installed UPI app.",
+        );
+      }
     }
   };
 
   const handleWithdraw = async () => {
     const amt = parsedWithdrawAmount;
     if (!isWithdrawAmountValid) {
-      Alert.alert("Invalid withdrawal amount", "Enter ₹100 or more, with up to two decimal places.");
+      Alert.alert("Invalid withdrawal amount", `Enter ₹${minWithdrawalAmount} or more, with up to two decimal places.`);
       return;
     }
     if (amt > Number(wallet?.balance || 0)) {
@@ -243,7 +288,6 @@ export default function WalletScreen() {
               style={styles.tabBtn}
               onPress={() => {
                 setTab(t);
-                if (t !== "deposit") setQrReference("");
                 Haptics.selectionAsync();
               }}
             >
@@ -316,40 +360,61 @@ export default function WalletScreen() {
               <TextInput
                 testID="deposit-amount"
                 style={styles.input}
-                placeholder="For example, 50"
+                placeholder="Enter ₹100 or more"
                 placeholderTextColor="#4A4E6A"
                 value={depositAmount}
                 onChangeText={(value) => {
                   setDepositAmount(value);
-                  setQrReference("");
+                  const amount = Number(value.trim());
+                  setQrReference(
+                    /^\d+(?:\.\d{1,2})?$/.test(value.trim()) &&
+                      Number.isFinite(amount) &&
+                      amount >= minDepositAmount &&
+                      amount <= MAX_DEPOSIT_AMOUNT
+                      ? createPaymentReference()
+                      : "",
+                  );
                 }}
                 keyboardType="decimal-pad"
               />
-              <Text style={styles.amountHint}>Minimum ₹1. Enter up to two decimal places.</Text>
+              <Text style={styles.amountHint}>Minimum ₹{minDepositAmount}. Enter up to two decimal places.</Text>
             </View>
 
-            <TouchableOpacity
-              testID="generate-deposit-qr"
-              onPress={handleGeneratePaymentQr}
-              disabled={!isDepositAmountValid || isUpiLoading || !upi?.upiId}
-              activeOpacity={0.85}
-            >
-              <LinearGradient
-                colors={["#D4AF37", "#A07820"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={[styles.actionBtn, (!isDepositAmountValid || isUpiLoading || !upi?.upiId) && styles.disabledActionBtn]}
-              >
-                <Text style={styles.actionBtnText}>
-                  {isUpiLoading ? "Loading UPI details…" : "Generate a fresh payment QR"}
-                </Text>
-              </LinearGradient>
-            </TouchableOpacity>
+            <View style={styles.upiCard}>
+              <Text style={styles.upiChoiceTitle}>Choose a UPI app</Text>
+              <Text style={styles.upiHint}>
+                {isDepositAmountValid
+                  ? `The payment request will open with ₹${parsedDepositAmount.toFixed(2)} filled in.`
+                  : `Enter at least ₹${minDepositAmount} to continue.`}
+              </Text>
+              <View style={styles.providerGrid}>
+                {UPI_PROVIDERS.map((provider) => (
+                  <TouchableOpacity
+                    key={provider.id}
+                    testID={`upi-provider-${provider.id}`}
+                    accessibilityLabel={`Pay with ${provider.name}`}
+                    style={[
+                      styles.providerButton,
+                      (!isDepositAmountValid || isUpiLoading || !upi?.upiId) && styles.disabledActionBtn,
+                    ]}
+                    onPress={() => void handleOpenUpiApp(provider.id)}
+                    disabled={!isDepositAmountValid || isUpiLoading || !upi?.upiId}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.providerLogo, { backgroundColor: `${provider.color}22`, borderColor: `${provider.color}77` }]}>
+                      <Text style={[styles.providerLogoText, { color: provider.color }]}>{provider.mark}</Text>
+                    </View>
+                    <Text style={styles.providerName}>{provider.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {isUpiLoading && <ActivityIndicator color="#D4AF37" />}
+            </View>
 
             {upiPaymentUri && (
               <View style={styles.upiCard}>
                 <View style={styles.qrSection}>
-                  <Text style={styles.qrScanLabel}>Pay exactly ₹{parsedDepositAmount.toFixed(2)}</Text>
+                  <Text style={styles.qrScanLabel}>Scan to pay exactly ₹{parsedDepositAmount.toFixed(2)}</Text>
                   <Text style={styles.upiHint}>Pay to: {upi.displayName || "3 Batti"} · {upi.upiId}</Text>
                   <View style={styles.qrImageWrapper}>
                     <QRCode
@@ -360,16 +425,8 @@ export default function WalletScreen() {
                     />
                   </View>
                 </View>
-                <TouchableOpacity
-                  testID="open-upi-app"
-                  style={styles.openPayButton}
-                  onPress={handleOpenUpiApp}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.openPayButtonText}>Pay in Paytm / UPI app</Text>
-                </TouchableOpacity>
                 <Text style={styles.upiHint}>
-                  Scan with a UPI app or open it directly. This QR prefills ₹{parsedDepositAmount.toFixed(2)} where supported. Enter your bank UTR after paying; an admin verifies the transfer before wallet credit. UTR entry alone cannot verify payment.
+                  Use the QR from another device, or select an app above. Your UTR is still checked by an admin before the wallet is credited.
                 </Text>
               </View>
             )}
@@ -391,14 +448,27 @@ export default function WalletScreen() {
               <TextInput
                 testID="deposit-utr"
                 style={styles.input}
-                placeholder="Enter 12-digit UTR number"
+                placeholder="Enter UTR / transaction reference"
                 placeholderTextColor="#4A4E6A"
                 value={depositRef}
                 onChangeText={setDepositRef}
               />
             </View>
-            <TouchableOpacity onPress={handleDeposit} disabled={depositMutation.isPending} activeOpacity={0.85}>
-              <LinearGradient colors={["#D4AF37", "#A07820"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.actionBtn}>
+            <TouchableOpacity
+              testID="submit-deposit"
+              onPress={handleDeposit}
+              disabled={depositMutation.isPending || !isDepositAmountValid || !qrReference || !upi?.upiId || !depositRef.trim()}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={["#D4AF37", "#A07820"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={[
+                  styles.actionBtn,
+                  (depositMutation.isPending || !isDepositAmountValid || !qrReference || !upi?.upiId || !depositRef.trim()) && styles.disabledActionBtn,
+                ]}
+              >
                 {depositMutation.isPending ? <ActivityIndicator color="#0A0C10" /> : <Text style={styles.actionBtnText}>Submit Deposit Request</Text>}
               </LinearGradient>
             </TouchableOpacity>
@@ -417,7 +487,7 @@ export default function WalletScreen() {
               <TextInput
                 testID="withdrawal-amount"
                 style={styles.input}
-                placeholder="Minimum ₹100"
+                placeholder={`Minimum ₹${minWithdrawalAmount}`}
                 placeholderTextColor="#4A4E6A"
                 value={withdrawAmount}
                 onChangeText={setWithdrawAmount}
@@ -441,7 +511,7 @@ export default function WalletScreen() {
                 <Text style={styles.withdrawBreakdownHint}>If the request is rejected, the full wallet debit is refunded.</Text>
               </View>
             )}
-            <Text style={styles.hintText}>Ensure your bank/UPI details are saved in Profile before withdrawing</Text>
+            <Text style={styles.hintText}>Minimum withdrawal ₹{minWithdrawalAmount}. Ensure your bank/UPI details are saved in Profile before withdrawing.</Text>
             <TouchableOpacity
               testID="withdrawal-request"
               onPress={handleWithdraw}
@@ -551,6 +621,40 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(212,175,55,0.2)",
   },
+  upiChoiceTitle: {
+    fontSize: 14,
+    color: "#F0EAD6",
+    fontFamily: "Inter_700Bold",
+    marginBottom: 5,
+  },
+  providerGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 14,
+  },
+  providerButton: {
+    width: "48%",
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 10,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: "#303449",
+    backgroundColor: "#191D29",
+  },
+  providerLogo: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  providerLogoText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  providerName: { color: "#F0EAD6", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   qrSection: { alignItems: "center", marginBottom: 12 },
   qrScanLabel: {
     fontSize: 12,

@@ -84,7 +84,7 @@ export default function AuditLogs() {
               <div className="flex justify-between mt-4">
                 <Button variant="outline" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>Previous</Button>
                 <span className="text-sm text-muted-foreground">Page {page} — {total} total</span>
-                <Button variant="outline" onClick={() => setPage(p => p + 1)} disabled={logs.length < 50}>Next</Button>
+                <Button variant="outline" onClick={() => setPage(p => p + 1)} disabled={page * 50 >= total}>Next</Button>
               </div>
             </>
           )}

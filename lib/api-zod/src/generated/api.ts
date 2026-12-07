@@ -380,7 +380,7 @@ export const GetUserBetsResponse = zod.object({
 /**
  * @summary Submit deposit request
  */
-export const createDepositRequestBodyAmountMin = 1;
+export const createDepositRequestBodyAmountMin = 100;
 export const createDepositRequestBodyAmountMax = 99999999.99;
 export const createDepositRequestBodyAmountMultipleOf = 0.01;
 
@@ -413,7 +413,7 @@ export const CreateDepositRequestResponse = zod.object({
 /**
  * @summary Submit withdrawal request
  */
-export const createWithdrawalRequestBodyAmountMin = 100;
+export const createWithdrawalRequestBodyAmountMin = 500;
 export const createWithdrawalRequestBodyAmountMax = 99999999.99;
 export const createWithdrawalRequestBodyAmountMultipleOf = 0.01;
 
@@ -449,6 +449,21 @@ export const GetUpiDetailsResponse = zod.object({
   "upiId": zod.string().nullable(),
   "qrImageUrl": zod.string().nullish(),
   "displayName": zod.string().optional()
+})
+
+
+/**
+ * @summary Get wallet minimum amounts
+ */
+export const getPaymentLimitsResponseMinDepositMin = 100;
+
+export const getPaymentLimitsResponseMinWithdrawalMin = 500;
+
+
+
+export const GetPaymentLimitsResponse = zod.object({
+  "minDeposit": zod.number().min(getPaymentLimitsResponseMinDepositMin),
+  "minWithdrawal": zod.number().min(getPaymentLimitsResponseMinWithdrawalMin)
 })
 
 
@@ -957,14 +972,20 @@ export const GetAnalyticsResponse = zod.object({
 /**
  * @summary Get game configuration
  */
+export const getGameSettingsResponseMinDepositMin = 100;
+
+export const getGameSettingsResponseMinWithdrawalMin = 500;
+
+
+
 export const GetGameSettingsResponse = zod.object({
   "minBetAmount": zod.number(),
   "maxBetAmount": zod.number(),
   "colorMultiplier": zod.number(),
   "numberMultiplier": zod.number(),
   "bettingWindowMinutes": zod.int(),
-  "minDeposit": zod.number(),
-  "minWithdrawal": zod.number(),
+  "minDeposit": zod.number().min(getGameSettingsResponseMinDepositMin),
+  "minWithdrawal": zod.number().min(getGameSettingsResponseMinWithdrawalMin),
   "signupBonus": zod.number().optional(),
   "referrerBonus": zod.number().optional(),
   "bettingCommission": zod.number().optional(),
@@ -975,19 +996,31 @@ export const GetGameSettingsResponse = zod.object({
 /**
  * @summary Update game configuration
  */
+export const updateGameSettingsBodyMinDepositMin = 100;
+
+export const updateGameSettingsBodyMinWithdrawalMin = 500;
+
+
+
 export const UpdateGameSettingsBody = zod.object({
   "minBetAmount": zod.number(),
   "maxBetAmount": zod.number(),
   "colorMultiplier": zod.number(),
   "numberMultiplier": zod.number(),
   "bettingWindowMinutes": zod.int(),
-  "minDeposit": zod.number(),
-  "minWithdrawal": zod.number(),
+  "minDeposit": zod.number().min(updateGameSettingsBodyMinDepositMin),
+  "minWithdrawal": zod.number().min(updateGameSettingsBodyMinWithdrawalMin),
   "signupBonus": zod.number().optional(),
   "referrerBonus": zod.number().optional(),
   "bettingCommission": zod.number().optional(),
   "level2Commission": zod.number().optional()
 })
+
+export const updateGameSettingsResponseMinDepositMin = 100;
+
+export const updateGameSettingsResponseMinWithdrawalMin = 500;
+
+
 
 export const UpdateGameSettingsResponse = zod.object({
   "minBetAmount": zod.number(),
@@ -995,8 +1028,8 @@ export const UpdateGameSettingsResponse = zod.object({
   "colorMultiplier": zod.number(),
   "numberMultiplier": zod.number(),
   "bettingWindowMinutes": zod.int(),
-  "minDeposit": zod.number(),
-  "minWithdrawal": zod.number(),
+  "minDeposit": zod.number().min(updateGameSettingsResponseMinDepositMin),
+  "minWithdrawal": zod.number().min(updateGameSettingsResponseMinWithdrawalMin),
   "signupBonus": zod.number().optional(),
   "referrerBonus": zod.number().optional(),
   "bettingCommission": zod.number().optional(),

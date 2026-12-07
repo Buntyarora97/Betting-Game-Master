@@ -438,6 +438,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/UpiDetails"
 
+  /payment/limits:
+    get:
+      operationId: getPaymentLimits
+      tags: [payment]
+      summary: Get wallet minimum amounts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Wallet payment limits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentLimits"
+
   # REFERRAL
   /user/referrals:
     get:
@@ -1290,7 +1305,7 @@ components:
       properties:
         amount:
           type: number
-          minimum: 1
+          minimum: 100
           maximum: 99999999.99
           multipleOf: 0.01
         upiId:
@@ -1306,7 +1321,7 @@ components:
       properties:
         amount:
           type: number
-          minimum: 100
+          minimum: 500
           maximum: 99999999.99
           multipleOf: 0.01
         method:
@@ -1328,6 +1343,17 @@ components:
         displayName:
           type: string
       required: [upiId]
+
+    PaymentLimits:
+      type: object
+      properties:
+        minDeposit:
+          type: number
+          minimum: 100
+        minWithdrawal:
+          type: number
+          minimum: 500
+      required: [minDeposit, minWithdrawal]
 
     UpiSetting:
       type: object
@@ -1639,8 +1665,10 @@ components:
           type: integer
         minDeposit:
           type: number
+          minimum: 100
         minWithdrawal:
           type: number
+          minimum: 500
         signupBonus:
           type: number
         referrerBonus:
