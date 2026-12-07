@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from "express";
 import { verifyAccessToken } from "../lib/auth.js";
+import { db, usersTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
-export function authenticate(req: Request, res: Response, next: NextFunction): void {
+export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res.status(401).json({ message: "Unauthorized", success: false });
@@ -9,12 +11,31 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
   }
 
   const token = authHeader.split(" ")[1];
+  let decoded: ReturnType<typeof verifyAccessToken>;
   try {
-    const decoded = verifyAccessToken(token);
-    (req as any).user = decoded;
-    next();
+    decoded = verifyAccessToken(token);
   } catch {
     res.status(401).json({ message: "Invalid or expired token", success: false });
+    return;
+  }
+
+  try {
+    const [user] = await db
+      .select({ id: usersTable.id, isBlocked: usersTable.isBlocked })
+      .from(usersTable)
+      .where(eq(usersTable.id, decoded.id));
+    if (!user) {
+      res.status(401).json({ message: "Account not found", success: false });
+      return;
+    }
+    if (user.isBlocked) {
+      res.status(403).json({ message: "Account is blocked", success: false });
+      return;
+    }
+    (req as any).user = decoded;
+    next();
+  } catch (error) {
+    next(error);
   }
 }
 

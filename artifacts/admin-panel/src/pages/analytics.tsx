@@ -129,14 +129,16 @@ export default function Analytics() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
-                        <TableHead>Wallet Balance</TableHead>
+                        <TableHead>Total Bets</TableHead>
+                        <TableHead>Bet Count</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {analytics.topBettors.map((u: any) => (
                         <TableRow key={u.id}>
                           <TableCell className="font-medium">{u.name}</TableCell>
-                          <TableCell className="font-semibold">₹{Number(u.walletBalance).toFixed(2)}</TableCell>
+                          <TableCell className="font-semibold">₹{Number(u.totalBetAmount).toFixed(2)}</TableCell>
+                          <TableCell>{Number(u.betCount || 0)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

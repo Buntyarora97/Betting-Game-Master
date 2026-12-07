@@ -2,7 +2,6 @@ import { useGetAdminReferrals } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns";
 import { Users, DollarSign, Network } from "lucide-react";
 import { QueryError } from "@/components/query-error";
 
@@ -77,7 +76,7 @@ export default function Referrals() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Mobile</TableHead>
-                  <TableHead>Joined</TableHead>
+                  <TableHead>Referrals</TableHead>
                   <TableHead>Total Bets</TableHead>
                   <TableHead>Commission Earned</TableHead>
                 </TableRow>
@@ -87,7 +86,7 @@ export default function Referrals() {
                   <TableRow key={r.id}>
                     <TableCell className="font-medium">{r.name}</TableCell>
                     <TableCell className="font-mono">{r.mobile}</TableCell>
-                    <TableCell>{format(new Date(r.joinedAt), "dd MMM yyyy")}</TableCell>
+                    <TableCell>{r.referralCount || 0}</TableCell>
                     <TableCell>₹{r.totalBets?.toFixed(2) || "0.00"}</TableCell>
                     <TableCell className="text-green-600 font-semibold">₹{r.commissionEarned?.toFixed(2) || "0.00"}</TableCell>
                   </TableRow>

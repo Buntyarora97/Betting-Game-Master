@@ -26,9 +26,14 @@ export default function Withdrawals() {
 
   const approveMutation = useApproveWithdrawal();
 
-  const handleAction = (txId: number, action: "approve" | "reject") => {
+  const handleAction = (tx: any, action: "approve" | "reject") => {
+    const payout = Number(tx.amount) - Number(tx.feeAmount || 0);
+    const description = action === "approve"
+      ? `Approve payout ₹${payout.toFixed(2)} for ${tx.userName || tx.userMobile || `user #${tx.userId}`}?`
+      : `Reject this withdrawal and refund ₹${Number(tx.amount).toFixed(2)} to ${tx.userName || tx.userMobile || `user #${tx.userId}`}?`;
+    if (!window.confirm(description)) return;
     approveMutation.mutate(
-      { txId, data: { action } },
+      { txId: tx.id, data: { action } },
       {
         onSuccess: () => {
           toast({
@@ -131,7 +136,7 @@ export default function Withdrawals() {
                                 size="sm"
                                 variant="outline"
                                 className="h-8 border-green-600 text-green-600 hover:bg-green-600 hover:text-white"
-                                onClick={() => handleAction(tx.id, "approve")}
+                                onClick={() => handleAction(tx, "approve")}
                                 disabled={approveMutation.isPending}
                               >
                                 <Check className="h-4 w-4 mr-1" /> Approve
@@ -140,7 +145,7 @@ export default function Withdrawals() {
                                 size="sm"
                                 variant="outline"
                                 className="h-8 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                                onClick={() => handleAction(tx.id, "reject")}
+                                onClick={() => handleAction(tx, "reject")}
                                 disabled={approveMutation.isPending}
                               >
                                 <X className="h-4 w-4 mr-1" /> Reject

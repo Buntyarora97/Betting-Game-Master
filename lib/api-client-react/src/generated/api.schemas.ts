@@ -116,6 +116,7 @@ export const TransactionType = {
   win: 'win',
   referral: 'referral',
   bonus: 'bonus',
+  wallet_adjustment: 'wallet_adjustment',
 } as const;
 
 export type TransactionStatus = typeof TransactionStatus[keyof typeof TransactionStatus];
@@ -323,6 +324,7 @@ export interface ReferralUser {
   name: string;
   mobile: string;
   joinedAt: string;
+  referralCount: number;
   totalBets: number;
   commissionEarned: number;
 }
@@ -465,6 +467,14 @@ export type AnalyticsDataColorPopularity = {
   green: number;
 };
 
+export interface TopBettor {
+  id: number;
+  name: string;
+  mobile: string;
+  totalBetAmount: number;
+  betCount: number;
+}
+
 export interface AnalyticsData {
   period: string;
   totalCollection: number;
@@ -472,7 +482,7 @@ export interface AnalyticsData {
   totalProfit: number;
   colorPopularity: AnalyticsDataColorPopularity;
   dailyStats: DailyStat[];
-  topBettors: User[];
+  topBettors: TopBettor[];
 }
 
 export interface GameSettings {

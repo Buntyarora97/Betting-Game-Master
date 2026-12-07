@@ -90,11 +90,12 @@ export default function GameSettings() {
     });
   };
 
-  const Field = ({ label, field, hint }: { label: string; field: keyof typeof form; hint?: string }) => (
+  const Field = ({ label, field, hint, disabled = false }: { label: string; field: keyof typeof form; hint?: string; disabled?: boolean }) => (
     <div className="space-y-1">
       <Label>{label}</Label>
       <Input
         type="number"
+        disabled={disabled}
         value={form[field]}
         onChange={e => setForm(prev => ({ ...prev, [field]: e.target.value }))}
       />
@@ -122,7 +123,7 @@ export default function GameSettings() {
             <CardContent className="space-y-4">
               <Field label="Minimum Bet Amount (₹)" field="minBetAmount" />
               <Field label="Maximum Bet Amount (₹)" field="maxBetAmount" />
-              <Field label="Betting Window (minutes)" field="bettingWindowMinutes" hint="Time before game closes for bets" />
+              <Field label="Betting Window (minutes)" field="bettingWindowMinutes" hint="Round timing is currently fixed; this control is kept read-only until schedule rules are enabled." disabled />
             </CardContent>
           </Card>
 
@@ -145,10 +146,13 @@ export default function GameSettings() {
           <Card>
             <CardHeader><CardTitle>Bonuses & Commission</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <Field label="Signup Bonus (₹)" field="signupBonus" hint="Given to new user on registration" />
-              <Field label="Referrer Bonus (₹)" field="referrerBonus" hint="Given to referrer when referee deposits" />
-              <Field label="Betting Commission (%)" field="bettingCommission" hint="Level 1 referral commission on bets" />
-              <Field label="Level 2 Commission (%)" field="level2Commission" hint="Level 2 referral commission on bets" />
+              <p className="text-xs text-muted-foreground">
+                Automatic signup/referral payouts are not enabled. These values stay read-only so saving settings cannot create unapproved wallet credits.
+              </p>
+              <Field label="Signup Bonus (₹)" field="signupBonus" disabled />
+              <Field label="Referrer Bonus (₹)" field="referrerBonus" disabled />
+              <Field label="Betting Commission (%)" field="bettingCommission" disabled />
+              <Field label="Level 2 Commission (%)" field="level2Commission" disabled />
             </CardContent>
           </Card>
         </div>

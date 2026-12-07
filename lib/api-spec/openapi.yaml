@@ -1143,7 +1143,7 @@ components:
           type: integer
         type:
           type: string
-          enum: [deposit, withdrawal, bet, win, referral, bonus]
+          enum: [deposit, withdrawal, bet, win, referral, bonus, wallet_adjustment]
         amount:
           type: number
         feeAmount:
@@ -1414,11 +1414,13 @@ components:
           type: string
         joinedAt:
           type: string
+        referralCount:
+          type: integer
         totalBets:
           type: number
         commissionEarned:
           type: number
-      required: [id, name, mobile, joinedAt, totalBets, commissionEarned]
+      required: [id, name, mobile, joinedAt, referralCount, totalBets, commissionEarned]
 
     ReferralData:
       type: object
@@ -1647,8 +1649,23 @@ components:
         topBettors:
           type: array
           items:
-            $ref: "#/components/schemas/User"
+            $ref: "#/components/schemas/TopBettor"
       required: [period, totalCollection, totalPayout, totalProfit, colorPopularity, dailyStats, topBettors]
+
+    TopBettor:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        mobile:
+          type: string
+        totalBetAmount:
+          type: number
+        betCount:
+          type: integer
+      required: [id, name, mobile, totalBetAmount, betCount]
 
     GameSettings:
       type: object

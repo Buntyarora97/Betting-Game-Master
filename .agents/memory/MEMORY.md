@@ -1,2 +1,3 @@
 - [Import setup scope](import-setup-scope.md) — Preserve the imported stack and database; development startup is separate from public launch readiness.
 - [Hostinger deployment](hostinger-deployment.md) — The user's Hostinger plan supports Node.js apps and has five app slots.
+- [Referral payout safety](referral-payout-safety.md) — Keep bonus and commission controls inactive until payout recipients, triggers, and amounts are confirmed.

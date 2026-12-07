@@ -26,9 +26,13 @@ export default function Deposits() {
 
   const approveMutation = useApproveDeposit();
 
-  const handleAction = (txId: number, action: "approve" | "reject") => {
+  const handleAction = (tx: any, action: "approve" | "reject") => {
+    const description = action === "approve"
+      ? `Approve ₹${Number(tx.amount).toFixed(2)} for ${tx.userName || tx.userMobile || `user #${tx.userId}`}?`
+      : `Reject the ₹${Number(tx.amount).toFixed(2)} deposit request from ${tx.userName || tx.userMobile || `user #${tx.userId}`}?`;
+    if (!window.confirm(description)) return;
     approveMutation.mutate(
-      { txId, data: { action } },
+      { txId: tx.id, data: { action } },
       {
         onSuccess: () => {
           toast({
@@ -95,6 +99,7 @@ export default function Deposits() {
                       <TableHead>User</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>UTR / Ref</TableHead>
+                      <TableHead>Proof</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -114,6 +119,13 @@ export default function Deposits() {
                         </TableCell>
                         <TableCell className="font-mono text-xs">{tx.referenceId || "-"}</TableCell>
                         <TableCell>
+                          {tx.screenshotUrl ? (
+                            <a className="text-primary underline" href={tx.screenshotUrl} target="_blank" rel="noreferrer">
+                              View proof
+                            </a>
+                          ) : <span className="text-xs text-muted-foreground">Not attached</span>}
+                        </TableCell>
+                        <TableCell>
                           {tx.status === "pending" && <Badge variant="outline" className="border-yellow-500 text-yellow-500">Pending</Badge>}
                           {tx.status === "approved" && <Badge className="bg-green-700 text-white">Approved</Badge>}
                           {tx.status === "rejected" && <Badge variant="destructive">Rejected</Badge>}
@@ -125,7 +137,7 @@ export default function Deposits() {
                                 size="sm"
                                 variant="outline"
                                 className="h-8 border-green-600 text-green-600 hover:bg-green-600 hover:text-white"
-                                onClick={() => handleAction(tx.id, "approve")}
+                                onClick={() => handleAction(tx, "approve")}
                                 disabled={approveMutation.isPending}
                               >
                                 <Check className="h-4 w-4 mr-1" /> Approve
@@ -134,7 +146,7 @@ export default function Deposits() {
                                 size="sm"
                                 variant="outline"
                                 className="h-8 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                                onClick={() => handleAction(tx.id, "reject")}
+                                onClick={() => handleAction(tx, "reject")}
                                 disabled={approveMutation.isPending}
                               >
                                 <X className="h-4 w-4 mr-1" /> Reject

@@ -14,6 +14,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import QRCode from "react-native-qrcode-svg";
 import * as IntentLauncher from "expo-intent-launcher";
+import { FontAwesome5 } from "@expo/vector-icons";
 import {
   useGetWallet,
   useGetTransactions,
@@ -23,7 +24,6 @@ import {
   useGetPaymentLimits,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useColors } from "@/hooks/useColors";
 import * as Haptics from "expo-haptics";
 import { format } from "date-fns";
 
@@ -34,14 +34,13 @@ const WITHDRAWAL_FEE_RATE_PERCENT = 3;
 const UPI_PROVIDERS: {
   id: UpiProvider;
   name: string;
-  mark: string;
   color: string;
   packageName?: string;
 }[] = [
-  { id: "paytm", name: "Paytm", mark: "P", color: "#00A5EC", packageName: "net.one97.paytm" },
-  { id: "googlePay", name: "Google Pay", mark: "G", color: "#4285F4", packageName: "com.google.android.apps.nbu.paisa.user" },
-  { id: "bharatPe", name: "BharatPe", mark: "B", color: "#5D3FD3", packageName: "com.postpe.app" },
-  { id: "other", name: "Other UPI", mark: "↗", color: "#D4AF37" },
+  { id: "paytm", name: "Paytm", color: "#002970", packageName: "net.one97.paytm" },
+  { id: "googlePay", name: "Google Pay", color: "#4285F4", packageName: "com.google.android.apps.nbu.paisa.user" },
+  { id: "bharatPe", name: "BharatPe", color: "#5D3FD3", packageName: "com.postpe.app" },
+  { id: "other", name: "Other UPI", color: "#D4AF37" },
 ];
 
 function createPaymentReference() {
@@ -74,6 +73,7 @@ const TX_ICONS: Record<string, string> = {
   win: "★",
   referral: "♦",
   bonus: "✦",
+  wallet_adjustment: "↔",
 };
 
 const TX_COLORS: Record<string, string> = {
@@ -83,10 +83,10 @@ const TX_COLORS: Record<string, string> = {
   win: "#43A047",
   referral: "#43A047",
   bonus: "#D4AF37",
+  wallet_adjustment: "#8B8FA8",
 };
 
 export default function WalletScreen() {
-  const colors = useColors();
   const { isAuthenticated } = useAuth();
   const [tab, setTab] = useState<TabType>("overview");
   const [depositAmount, setDepositAmount] = useState("");
@@ -242,6 +242,7 @@ export default function WalletScreen() {
       );
       setWithdrawAmount("");
       refetchWallet();
+      refetchTx();
     } catch (e: any) {
       Alert.alert("Error", e?.data?.message || "Withdrawal failed");
     }
@@ -402,7 +403,18 @@ export default function WalletScreen() {
                     activeOpacity={0.8}
                   >
                     <View style={[styles.providerLogo, { backgroundColor: `${provider.color}22`, borderColor: `${provider.color}77` }]}>
-                      <Text style={[styles.providerLogoText, { color: provider.color }]}>{provider.mark}</Text>
+                      {provider.id === "googlePay" ? (
+                        <FontAwesome5 name="google-pay" size={24} color={provider.color} />
+                      ) : provider.id === "paytm" ? (
+                        <Text style={styles.paytmLogoText}>
+                          <Text style={{ color: "#00BAF2" }}>pay</Text>
+                          <Text style={{ color: "#002970" }}>tm</Text>
+                        </Text>
+                      ) : provider.id === "bharatPe" ? (
+                        <Text style={styles.bharatPeLogoText}>BharatPe</Text>
+                      ) : (
+                        <Text style={[styles.providerLogoText, { color: provider.color }]}>↗</Text>
+                      )}
                     </View>
                     <Text style={styles.providerName}>{provider.name}</Text>
                   </TouchableOpacity>
@@ -515,10 +527,18 @@ export default function WalletScreen() {
             <TouchableOpacity
               testID="withdrawal-request"
               onPress={handleWithdraw}
-              disabled={withdrawMutation.isPending}
+              disabled={withdrawMutation.isPending || !isWithdrawAmountValid || parsedWithdrawAmount > Number(wallet?.balance || 0)}
               activeOpacity={0.85}
             >
-              <LinearGradient colors={["#B71C1C", "#E53935"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.actionBtn}>
+              <LinearGradient
+                colors={["#B71C1C", "#E53935"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={[
+                  styles.actionBtn,
+                  (withdrawMutation.isPending || !isWithdrawAmountValid || parsedWithdrawAmount > Number(wallet?.balance || 0)) && styles.disabledActionBtn,
+                ]}
+              >
                 {withdrawMutation.isPending ? <ActivityIndicator color="#fff" /> : <Text style={[styles.actionBtnText, { color: "#fff" }]}>Request Withdrawal</Text>}
               </LinearGradient>
             </TouchableOpacity>
@@ -634,7 +654,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   providerButton: {
-    width: "48%",
+    width: "47%",
     minHeight: 58,
     flexDirection: "row",
     alignItems: "center",
@@ -646,14 +666,16 @@ const styles = StyleSheet.create({
     backgroundColor: "#191D29",
   },
   providerLogo: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 58,
+    height: 32,
+    borderRadius: 8,
     borderWidth: 1,
     justifyContent: "center",
     alignItems: "center",
   },
   providerLogoText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  paytmLogoText: { fontSize: 14, fontWeight: "900", letterSpacing: -0.8 },
+  bharatPeLogoText: { color: "#5D3FD3", fontSize: 10, fontWeight: "900", letterSpacing: -0.3 },
   providerName: { color: "#F0EAD6", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   qrSection: { alignItems: "center", marginBottom: 12 },
   qrScanLabel: {
@@ -671,15 +693,6 @@ const styles = StyleSheet.create({
     borderColor: "#D4AF37",
   },
   amountHint: { fontSize: 11, color: "#8B8FA8", fontFamily: "Inter_400Regular" },
-  openPayButton: {
-    alignItems: "center",
-    paddingVertical: 12,
-    marginBottom: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "rgba(212,175,55,0.45)",
-  },
-  openPayButtonText: { color: "#D4AF37", fontSize: 14, fontFamily: "Inter_600SemiBold" },
   disabledActionBtn: { opacity: 0.55 },
   txFee: { fontSize: 10, color: "#D4AF37", fontFamily: "Inter_400Regular" },
   upiHint: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_400Regular", lineHeight: 18 },

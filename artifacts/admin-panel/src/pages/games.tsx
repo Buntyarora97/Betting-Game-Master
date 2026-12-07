@@ -160,6 +160,7 @@ export default function Games() {
       toast({ title: "No active game found", variant: "destructive" });
       return;
     }
+    if (!window.confirm(`Declare ${winningColor} #${winningNumber} for game #${gameId} and distribute winnings? This cannot be undone.`)) return;
     declareMutation.mutate(
       { data: { gameId, winningColor, winningNumber: parseInt(winningNumber, 10) } },
       {
@@ -171,7 +172,7 @@ export default function Games() {
           queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
           queryClient.invalidateQueries({ queryKey: ["preset-result"] });
         },
-        onError: (e: any) => toast({ title: "Error declaring result", description: e.message, variant: "destructive" }),
+        onError: (e: any) => toast({ title: "Error declaring result", description: e?.data?.message || e.message, variant: "destructive" }),
       }
     );
   };
@@ -540,7 +541,7 @@ export default function Games() {
               <div className="flex justify-between mt-4">
                 <Button variant="outline" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>Previous</Button>
                 <span className="text-sm text-muted-foreground">Page {page}</span>
-                <Button variant="outline" onClick={() => setPage(p => p + 1)} disabled={!(games as any)?.games?.length || (games as any).games.length < 20}>Next</Button>
+                <Button variant="outline" onClick={() => setPage(p => p + 1)} disabled={page * 20 >= Number((games as any)?.total || 0)}>Next</Button>
               </div>
             </>
           )}

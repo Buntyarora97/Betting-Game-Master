@@ -46,6 +46,8 @@ export default function UserDetail() {
 
   const toggleBlock = () => {
     if (!userDetail?.user) return;
+    const action = userDetail.user.isBlocked ? "unblock" : "block";
+    if (!window.confirm(`Are you sure you want to ${action} ${userDetail.user.name || "this user"}?`)) return;
     updateMutation.mutate(
       { userId, data: { isBlocked: !userDetail.user.isBlocked, kycStatus: userDetail.user.kycStatus } },
       {
@@ -54,7 +56,7 @@ export default function UserDetail() {
           queryClient.invalidateQueries({ queryKey: getGetAdminUserQueryKey(userId) });
           queryClient.invalidateQueries({ queryKey: getGetAdminUsersQueryKey() });
         },
-        onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+        onError: (e: any) => toast({ title: "Error", description: e?.data?.message || e.message, variant: "destructive" }),
       }
     );
   };
@@ -74,6 +76,11 @@ export default function UserDetail() {
       toast({ title: "Add a reason", description: "A reason is required for the audit log.", variant: "destructive" });
       return;
     }
+    if (!/^\d+(?:\.\d{1,2})?$/.test(walletAmount.trim()) || walletReason.trim().length > 500) {
+      toast({ title: "Check the adjustment", description: "Use up to two decimal places and a reason under 500 characters.", variant: "destructive" });
+      return;
+    }
+    if (!window.confirm(`Confirm ${walletType} of ₹${amount.toFixed(2)} for ${userDetail.user.name}? Reason: ${walletReason.trim()}`)) return;
     walletMutation.mutate(
       { userId, data: { type: walletType, amount, reason: walletReason.trim() } },
       {
@@ -86,7 +93,7 @@ export default function UserDetail() {
           queryClient.invalidateQueries({ queryKey: getGetAdminUsersQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
         },
-        onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+        onError: (e: any) => toast({ title: "Error", description: e?.data?.message || e.message, variant: "destructive" }),
       }
     );
   };
@@ -156,11 +163,11 @@ export default function UserDetail() {
               </div>
               <div className="space-y-1">
                 <Label>Amount (₹)</Label>
-                <Input type="number" value={walletAmount} onChange={e => setWalletAmount(e.target.value)} placeholder="0.00" />
+                <Input type="number" min="0.01" max="99999999.99" step="0.01" value={walletAmount} onChange={e => setWalletAmount(e.target.value)} placeholder="0.00" />
               </div>
               <div className="space-y-1">
                 <Label>Reason</Label>
-                <Input value={walletReason} onChange={e => setWalletReason(e.target.value)} placeholder="Reason for adjustment..." />
+                <Input maxLength={500} value={walletReason} onChange={e => setWalletReason(e.target.value)} placeholder="Reason for adjustment..." />
               </div>
               <Button className="w-full" onClick={handleWalletAdjust} disabled={walletMutation.isPending || !walletAmount}>
                 {walletMutation.isPending ? "Processing..." : "Confirm Adjustment"}
@@ -185,7 +192,7 @@ export default function UserDetail() {
         <Card>
           <CardHeader><CardTitle>Wallet Summary</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-muted-foreground">Current Balance</span><span className="text-lg font-bold">₹{Number(wallet?.balance || user.walletBalance).toFixed(2)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Current Balance</span><span className="text-lg font-bold">₹{Number(wallet?.balance ?? user.walletBalance).toFixed(2)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Total Deposited</span><span className="text-green-600">₹{Number(wallet?.totalDeposited || 0).toFixed(2)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Total Withdrawn</span><span className="text-red-600">₹{Number(wallet?.totalWithdrawn || 0).toFixed(2)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Total Won</span><span className="text-green-600">₹{Number(wallet?.totalWon || 0).toFixed(2)}</span></div>

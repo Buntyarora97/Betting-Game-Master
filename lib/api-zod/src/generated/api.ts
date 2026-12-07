@@ -221,7 +221,7 @@ export const GetTransactionsResponse = zod.object({
   "transactions": zod.array(zod.object({
   "id": zod.int(),
   "userId": zod.int(),
-  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus']),
+  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus', 'wallet_adjustment']),
   "amount": zod.number(),
   "feeAmount": zod.number().optional(),
   "payoutAmount": zod.number().optional(),
@@ -396,7 +396,7 @@ export const CreateDepositRequestBody = zod.object({
 export const CreateDepositRequestResponse = zod.object({
   "id": zod.int(),
   "userId": zod.int(),
-  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus']),
+  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus', 'wallet_adjustment']),
   "amount": zod.number(),
   "feeAmount": zod.number().optional(),
   "payoutAmount": zod.number().optional(),
@@ -428,7 +428,7 @@ export const CreateWithdrawalRequestBody = zod.object({
 export const CreateWithdrawalRequestResponse = zod.object({
   "id": zod.int(),
   "userId": zod.int(),
-  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus']),
+  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus', 'wallet_adjustment']),
   "amount": zod.number(),
   "feeAmount": zod.number().optional(),
   "payoutAmount": zod.number().optional(),
@@ -480,6 +480,7 @@ export const GetUserReferralsResponse = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "joinedAt": zod.string(),
+  "referralCount": zod.int(),
   "totalBets": zod.number(),
   "commissionEarned": zod.number()
 }))
@@ -581,7 +582,7 @@ export const GetAdminUserResponse = zod.object({
   "recentTransactions": zod.array(zod.object({
   "id": zod.int(),
   "userId": zod.int(),
-  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus']),
+  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus', 'wallet_adjustment']),
   "amount": zod.number(),
   "feeAmount": zod.number().optional(),
   "payoutAmount": zod.number().optional(),
@@ -603,6 +604,7 @@ export const GetAdminUserResponse = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "joinedAt": zod.string(),
+  "referralCount": zod.int(),
   "totalBets": zod.number(),
   "commissionEarned": zod.number()
 }))
@@ -743,7 +745,7 @@ export const GetAdminDepositsResponse = zod.object({
   "transactions": zod.array(zod.object({
   "id": zod.int(),
   "userId": zod.int(),
-  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus']),
+  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus', 'wallet_adjustment']),
   "amount": zod.number(),
   "feeAmount": zod.number().optional(),
   "payoutAmount": zod.number().optional(),
@@ -797,7 +799,7 @@ export const GetAdminWithdrawalsResponse = zod.object({
   "transactions": zod.array(zod.object({
   "id": zod.int(),
   "userId": zod.int(),
-  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus']),
+  "type": zod.enum(['deposit', 'withdrawal', 'bet', 'win', 'referral', 'bonus', 'wallet_adjustment']),
   "amount": zod.number(),
   "feeAmount": zod.number().optional(),
   "payoutAmount": zod.number().optional(),
@@ -926,6 +928,7 @@ export const GetAdminReferralsResponse = zod.object({
   "name": zod.string(),
   "mobile": zod.string(),
   "joinedAt": zod.string(),
+  "referralCount": zod.int(),
   "totalBets": zod.number(),
   "commissionEarned": zod.number()
 }))
@@ -959,12 +962,8 @@ export const GetAnalyticsResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "mobile": zod.string(),
-  "email": zod.string().optional(),
-  "referralCode": zod.string(),
-  "kycStatus": zod.enum(['pending', 'verified']),
-  "isBlocked": zod.boolean(),
-  "walletBalance": zod.number(),
-  "createdAt": zod.string()
+  "totalBetAmount": zod.number(),
+  "betCount": zod.int()
 }))
 })
 
