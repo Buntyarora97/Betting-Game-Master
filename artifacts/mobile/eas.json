@@ -13,7 +13,7 @@
         "gradleCommand": ":app:assembleRelease"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://betting-game-master.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://loving-linen-walrus-68.hostingersite.com"
       }
     },
     "production": {
@@ -23,7 +23,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://betting-game-master.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://loving-linen-walrus-68.hostingersite.com"
       }
     }
   },

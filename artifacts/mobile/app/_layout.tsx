@@ -17,9 +17,9 @@ import { setBaseUrl } from "@workspace/api-client-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 
-// Set API base URL — production uses Render, dev uses Replit proxy
+// Set API base URL — production uses Hostinger, dev uses Replit proxy
 // NOTE: Do NOT include /api suffix — the generated client already adds it to every path
-const PRODUCTION_API = "https://betting-game-master.onrender.com";
+const PRODUCTION_API = "https://loving-linen-walrus-68.hostingersite.com";
 
 if (process.env.EXPO_PUBLIC_API_URL) {
   setBaseUrl(process.env.EXPO_PUBLIC_API_URL);
