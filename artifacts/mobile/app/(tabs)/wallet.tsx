@@ -99,7 +99,9 @@ export default function WalletScreen() {
   const {
     data: upiData,
     isLoading: isUpiLoading,
+    isFetching: isUpiFetching,
     error: upiError,
+    refetch: refetchUpi,
   } = useGetUpiDetails({ query: { enabled: isAuthenticated && tab === "deposit" } });
   const { data: limitsData } = useGetPaymentLimits({ query: { enabled: isAuthenticated } });
 
@@ -109,6 +111,7 @@ export default function WalletScreen() {
   const wallet = walletData as any;
   const txs = (txData as any)?.transactions || [];
   const upi = upiData as any;
+  const upiErrorStatus = Number.isInteger((upiError as any)?.status) ? (upiError as any).status as number : null;
   const limits = limitsData as any;
   const minDepositAmount = Math.max(100, Number(limits?.minDeposit ?? 100));
   const minWithdrawalAmount = Math.max(500, Number(limits?.minWithdrawal ?? 500));
@@ -180,6 +183,10 @@ export default function WalletScreen() {
   const handleOpenUpiApp = async (providerId: UpiProvider) => {
     if (!isDepositAmountValid) {
       Alert.alert("Invalid amount", `Enter an amount from ₹${minDepositAmount} with no more than two decimal places.`);
+      return;
+    }
+    if (upiError) {
+      Alert.alert("UPI unavailable", "Retry loading the UPI details before starting a payment.");
       return;
     }
     if (!upi?.upiId) {
@@ -396,10 +403,10 @@ export default function WalletScreen() {
                     accessibilityLabel={`Pay with ${provider.name}`}
                     style={[
                       styles.providerButton,
-                      (!isDepositAmountValid || isUpiLoading || !upi?.upiId) && styles.disabledActionBtn,
+                      (!isDepositAmountValid || isUpiFetching || Boolean(upiError) || !upi?.upiId) && styles.disabledActionBtn,
                     ]}
                     onPress={() => void handleOpenUpiApp(provider.id)}
-                    disabled={!isDepositAmountValid || isUpiLoading || !upi?.upiId}
+                    disabled={!isDepositAmountValid || isUpiFetching || Boolean(upiError) || !upi?.upiId}
                     activeOpacity={0.8}
                   >
                     <View style={[styles.providerLogo, { backgroundColor: `${provider.color}22`, borderColor: `${provider.color}77` }]}>
@@ -420,7 +427,7 @@ export default function WalletScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
-              {isUpiLoading && <ActivityIndicator color="#D4AF37" />}
+              {isUpiFetching && <ActivityIndicator color="#D4AF37" />}
             </View>
 
             {upiPaymentUri && (
@@ -443,17 +450,26 @@ export default function WalletScreen() {
               </View>
             )}
 
-            {!upi?.upiId && (
+            {upiError ? (
               <View style={styles.upiCard}>
                 <Text style={styles.upiHint}>
-                  {isUpiLoading
-                    ? "Loading UPI payment details…"
-                    : upiError
-                      ? "UPI details could not be loaded. Please try again."
-                      : "No active UPI ID is configured. Please contact support."}
+                  UPI details could not be loaded{upiErrorStatus ? ` (HTTP ${upiErrorStatus})` : ""}. Payment buttons are paused until details load.
                 </Text>
+                <TouchableOpacity
+                  testID="retry-upi-details"
+                  accessibilityRole="button"
+                  onPress={() => void refetchUpi()}
+                  disabled={isUpiFetching}
+                  style={[styles.retryUpiButton, isUpiFetching && styles.disabledActionBtn]}
+                >
+                  <Text style={styles.retryUpiButtonText}>{isUpiFetching ? "Retrying…" : "Retry UPI details"}</Text>
+                </TouchableOpacity>
               </View>
-            )}
+            ) : !upi?.upiId && !isUpiLoading ? (
+              <View style={styles.upiCard}>
+                <Text style={styles.upiHint}>No active UPI ID is configured. Please contact support.</Text>
+              </View>
+            ) : null}
 
             <View style={styles.inputWrapper}>
               <Text style={styles.inputLabel}>UTR / Transaction Reference ID</Text>
@@ -696,6 +712,16 @@ const styles = StyleSheet.create({
   disabledActionBtn: { opacity: 0.55 },
   txFee: { fontSize: 10, color: "#D4AF37", fontFamily: "Inter_400Regular" },
   upiHint: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_400Regular", lineHeight: 18 },
+  retryUpiButton: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(212,175,55,0.55)",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  retryUpiButtonText: { color: "#D4AF37", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   inputWrapper: { gap: 6 },
   inputLabel: { fontSize: 12, color: "#8B8FA8", fontFamily: "Inter_500Medium" },
   input: {

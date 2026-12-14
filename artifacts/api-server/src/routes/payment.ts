@@ -170,7 +170,13 @@ router.post("/payment/withdrawal-request", authenticate, async (req, res): Promi
 router.get("/payment/upi-details", authenticate, async (req, res): Promise<void> => {
   try {
     const userId = (req as any).user.id;
-    const activeUpis = await db.select().from(upiSettingsTable).where(eq(upiSettingsTable.isActive, true)).orderBy(upiSettingsTable.displayOrder);
+    // The mobile app builds its own amount-specific QR from the UPI ID. Do not
+    // send the admin-uploaded base64 image in every wallet request.
+    const activeUpis = await db
+      .select({ upiId: upiSettingsTable.upiId })
+      .from(upiSettingsTable)
+      .where(eq(upiSettingsTable.isActive, true))
+      .orderBy(upiSettingsTable.displayOrder);
 
     if (activeUpis.length === 0) {
       res.json({ upiId: null, qrImageUrl: null, displayName: "3 Batti Payments" });
@@ -180,11 +186,12 @@ router.get("/payment/upi-details", authenticate, async (req, res): Promise<void>
     const assignedUpi = activeUpis[userId % activeUpis.length];
     res.json({
       upiId: assignedUpi.upiId,
-      qrImageUrl: assignedUpi.qrImageUrl,
+      qrImageUrl: null,
       displayName: "3 Batti Payments",
     });
   } catch (err: any) {
-    res.status(500).json({ message: err?.message || "Failed", success: false });
+    logger.error({ err }, "Get UPI details error");
+    res.status(500).json({ message: "UPI details are temporarily unavailable", success: false });
   }
 });
 
