@@ -39,6 +39,7 @@ export default function UserDetail() {
   const [newMpin, setNewMpin] = useState("");
   const [confirmMpin, setConfirmMpin] = useState("");
   const [identityVerified, setIdentityVerified] = useState(false);
+  const [resetMpinDone, setResetMpinDone] = useState(false);
 
   const { data, isLoading, error, refetch, isFetching } = useGetAdminUser(userId, {
     query: { queryKey: getGetAdminUserQueryKey(userId), enabled: !!userId },
@@ -66,10 +67,7 @@ export default function UserDetail() {
       {
         onSuccess: () => {
           toast({ title: "MPIN reset", description: "Share the new MPIN only with the verified account holder." });
-          setResetMpinOpen(false);
-          setNewMpin("");
-          setConfirmMpin("");
-          setIdentityVerified(false);
+          setResetMpinDone(true);
           queryClient.invalidateQueries({ queryKey: getGetAdminUserQueryKey(userId) });
         },
         onError: (e: any) => toast({ title: "MPIN reset failed", description: e?.data?.message || e.message, variant: "destructive" }),
@@ -186,56 +184,86 @@ export default function UserDetail() {
               setNewMpin("");
               setConfirmMpin("");
               setIdentityVerified(false);
+              setResetMpinDone(false);
             }
           }}
         >
           <DialogContent>
             <DialogHeader><DialogTitle>Reset user MPIN</DialogTitle></DialogHeader>
-            <p className="text-sm text-muted-foreground">
-              Verify this person through your trusted support process before resetting. The new MPIN is never written to the audit log.
-            </p>
-            <div className="space-y-2">
-              <Label htmlFor="new-mpin">New six-digit MPIN</Label>
-              <Input
-                id="new-mpin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="new-password"
-                maxLength={6}
-                value={newMpin}
-                onChange={(event) => setNewMpin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="••••••"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirm-mpin">Confirm MPIN</Label>
-              <Input
-                id="confirm-mpin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="new-password"
-                maxLength={6}
-                value={confirmMpin}
-                onChange={(event) => setConfirmMpin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="••••••"
-              />
-            </div>
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={identityVerified}
-                onChange={(event) => setIdentityVerified(event.target.checked)}
-                className="mt-1"
-              />
-              I verified this user's identity outside the app.
-            </label>
-            <Button
-              className="w-full"
-              onClick={handleResetMpin}
-              disabled={resetMpinMutation.isPending || !identityVerified || newMpin.length !== 6 || confirmMpin.length !== 6}
-            >
-              {resetMpinMutation.isPending ? "Resetting..." : "Confirm MPIN reset"}
-            </Button>
+            {resetMpinDone ? (
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  MPIN reset successfully. Share it only with the identity-verified user through a private, trusted channel. Closing this dialog clears it.
+                </p>
+                <div className="rounded-md border bg-muted px-4 py-3 text-center font-mono text-2xl tracking-[0.35em] select-all">
+                  {newMpin}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => {
+                      navigator.clipboard.writeText(newMpin)
+                        .then(() => toast({ title: "MPIN copied" }))
+                        .catch(() => toast({ title: "Copy failed", description: "Select and copy the displayed MPIN manually.", variant: "destructive" }));
+                    }}
+                  >
+                    Copy MPIN
+                  </Button>
+                  <Button className="flex-1" onClick={() => setResetMpinOpen(false)}>
+                    Done, clear MPIN
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Verify this person through your trusted support process before resetting. The new MPIN is never written to the audit log.
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="new-mpin">New six-digit MPIN</Label>
+                  <Input
+                    id="new-mpin"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    maxLength={6}
+                    value={newMpin}
+                    onChange={(event) => setNewMpin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="••••••"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirm-mpin">Confirm MPIN</Label>
+                  <Input
+                    id="confirm-mpin"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    maxLength={6}
+                    value={confirmMpin}
+                    onChange={(event) => setConfirmMpin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="••••••"
+                  />
+                </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={identityVerified}
+                    onChange={(event) => setIdentityVerified(event.target.checked)}
+                    className="mt-1"
+                  />
+                  I verified this user's identity outside the app.
+                </label>
+                <Button
+                  className="w-full"
+                  onClick={handleResetMpin}
+                  disabled={resetMpinMutation.isPending || !identityVerified || newMpin.length !== 6 || confirmMpin.length !== 6}
+                >
+                  {resetMpinMutation.isPending ? "Resetting..." : "Confirm MPIN reset"}
+                </Button>
+              </>
+            )}
           </DialogContent>
         </Dialog>
         <Dialog open={walletOpen} onOpenChange={setWalletOpen}>
