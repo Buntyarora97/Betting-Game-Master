@@ -82,7 +82,7 @@ paths:
     post:
       operationId: verifyOtp
       tags: [auth]
-      summary: Verify OTP
+      summary: Disabled until verified OTP delivery is configured
       requestBody:
         required: true
         content:
@@ -90,8 +90,8 @@ paths:
             schema:
               $ref: "#/components/schemas/VerifyOtpBody"
       responses:
-        "200":
-          description: OTP verified
+        "410":
+          description: OTP recovery is unavailable
           content:
             application/json:
               schema:
@@ -101,7 +101,7 @@ paths:
     post:
       operationId: resetMpin
       tags: [auth]
-      summary: Reset MPIN via OTP
+      summary: Disabled public MPIN reset
       requestBody:
         required: true
         content:
@@ -109,8 +109,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ResetMpinBody"
       responses:
-        "200":
-          description: MPIN reset
+        "410":
+          description: Public MPIN reset is disabled
           content:
             application/json:
               schema:
@@ -589,6 +589,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /admin/users/{userId}/reset-mpin:
+    post:
+      operationId: resetAdminUserMpin
+      tags: [admin]
+      summary: Reset a user's MPIN after identity verification
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminResetMpinBody"
+      responses:
+        "200":
+          description: MPIN reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
   /admin/games:
     get:
       operationId: getAdminGames
@@ -1029,6 +1056,16 @@ components:
         newMpin:
           type: string
       required: [mobile, otp, newMpin]
+
+    AdminResetMpinBody:
+      type: object
+      properties:
+        newMpin:
+          type: string
+          pattern: '^\d{6}$'
+        identityVerified:
+          type: boolean
+      required: [newMpin, identityVerified]
 
     RefreshTokenBody:
       type: object

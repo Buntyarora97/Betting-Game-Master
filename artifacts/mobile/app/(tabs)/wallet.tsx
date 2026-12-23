@@ -89,7 +89,7 @@ const TX_COLORS: Record<string, string> = {
 export default function WalletScreen() {
   const { isAuthenticated } = useAuth();
   const [tab, setTab] = useState<TabType>("overview");
-  const [depositAmount, setDepositAmount] = useState("");
+  const [depositAmount, setDepositAmount] = useState("100");
   const [depositRef, setDepositRef] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [qrReference, setQrReference] = useState("");

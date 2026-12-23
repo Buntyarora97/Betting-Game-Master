@@ -28,7 +28,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
       return;
     }
 
-    if (mpin.length !== 6) {
+    if (typeof mpin !== "string" || !/^\d{6}$/.test(mpin)) {
       res.status(400).json({ message: "MPIN must be 6 digits", success: false });
       return;
     }
@@ -100,6 +100,10 @@ router.post("/auth/login", async (req, res): Promise<void> => {
       res.status(400).json({ message: "mobile and mpin required", success: false });
       return;
     }
+    if (typeof mobile !== "string" || !/^\d{10}$/.test(mobile) || typeof mpin !== "string" || !/^\d{6}$/.test(mpin)) {
+      res.status(400).json({ message: "Enter a 10-digit mobile number and 6-digit MPIN", success: false });
+      return;
+    }
 
     const [user] = await db.select().from(usersTable).where(eq(usersTable.mobile, mobile));
     if (!user) {
@@ -141,29 +145,20 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   }
 });
 
-// POST /auth/verify-otp
+// OTP recovery is unavailable until a real verification provider is configured.
 router.post("/auth/verify-otp", async (_req, res): Promise<void> => {
-  res.json({ message: "OTP verified", success: true });
+  res.status(410).json({
+    message: "OTP recovery is not configured. Contact an administrator.",
+    success: false,
+  });
 });
 
-// POST /auth/reset-mpin
-router.post("/auth/reset-mpin", async (req, res): Promise<void> => {
-  try {
-    const { mobile, newMpin } = req.body;
-    if (!mobile || !newMpin) {
-      res.status(400).json({ message: "mobile and newMpin required", success: false });
-      return;
-    }
-    const [user] = await db.select().from(usersTable).where(eq(usersTable.mobile, mobile));
-    if (!user) {
-      res.status(404).json({ message: "User not found", success: false });
-      return;
-    }
-    await db.update(usersTable).set({ mpinHash: hashPassword(newMpin) }).where(eq(usersTable.id, user.id));
-    res.json({ message: "MPIN reset successfully", success: true });
-  } catch (err: any) {
-    res.status(500).json({ message: err?.message || "Reset failed", success: false });
-  }
+// Keep the legacy public route closed; MPIN changes are admin-verified only.
+router.post("/auth/reset-mpin", async (_req, res): Promise<void> => {
+  res.status(410).json({
+    message: "Public MPIN reset is disabled. Contact an administrator for verified recovery.",
+    success: false,
+  });
 });
 
 // POST /auth/refresh-token
@@ -176,14 +171,16 @@ router.post("/auth/refresh-token", async (req, res): Promise<void> => {
     }
     const decoded = verifyRefreshToken(refreshToken);
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, decoded.id));
-    if (!user) {
-      res.status(401).json({ message: "User not found", success: false });
+    if (!user || user.refreshToken !== refreshToken) {
+      res.status(401).json({ message: "Refresh session is no longer valid", success: false });
       return;
     }
     const newAccessToken = generateAccessToken({ id: user.id });
+    const nextRefreshToken = generateRefreshToken({ id: user.id });
+    await db.update(usersTable).set({ refreshToken: nextRefreshToken }).where(eq(usersTable.id, user.id));
     res.json({
       accessToken: newAccessToken,
-      refreshToken,
+      refreshToken: nextRefreshToken,
       user: {
         id: user.id,
         name: user.name,

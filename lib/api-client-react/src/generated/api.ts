@@ -27,6 +27,7 @@ import type {
 import type {
   AdminLoginBody,
   AdminReferralOverview,
+  AdminResetMpinBody,
   AdminUserDetail,
   AdminUserList,
   AnalyticsData,
@@ -380,11 +381,11 @@ export const getVerifyOtpUrl = () => {
 }
 
 /**
- * @summary Verify OTP
+ * @summary Disabled until verified OTP delivery is configured
  */
-export const verifyOtp = async (verifyOtpBody: VerifyOtpBody, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+export const verifyOtp = async (verifyOtpBody: VerifyOtpBody, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<MessageResponse>(getVerifyOtpUrl(),
+  return customFetch<unknown>(getVerifyOtpUrl(),
   {
     ...options,
     method: 'POST',
@@ -399,7 +400,7 @@ export const verifyOtp = async (verifyOtpBody: VerifyOtpBody, options?: Paramete
 
 export const getVerifyOtpMutationKey = () => ['verifyOtp'] as const;
 
-export const getVerifyOtpMutationOptions = <TError = ErrorType<unknown>,
+export const getVerifyOtpMutationOptions = <TError = ErrorType<MessageResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyOtp>>, TError,VerifyOtpMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof verifyOtp>>, TError,VerifyOtpMutationVariables, TContext> => {
 
@@ -428,11 +429,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type VerifyOtpMutationResult = NonNullable<Awaited<ReturnType<typeof verifyOtp>>>
     export type VerifyOtpMutationBody = BodyType<VerifyOtpBody>
-    export type VerifyOtpMutationError = ErrorType<unknown>
+    export type VerifyOtpMutationError = ErrorType<MessageResponse>
     export type VerifyOtpMutationVariables = {data: BodyType<VerifyOtpBody>}
 
-    /** @summary Verify OTP */
-export const useVerifyOtp = <TError = ErrorType<unknown>,
+    /** @summary Disabled until verified OTP delivery is configured */
+export const useVerifyOtp = <TError = ErrorType<MessageResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyOtp>>, TError,VerifyOtpMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof verifyOtp>>,
@@ -452,11 +453,11 @@ export const getResetMpinUrl = () => {
 }
 
 /**
- * @summary Reset MPIN via OTP
+ * @summary Disabled public MPIN reset
  */
-export const resetMpin = async (resetMpinBody: ResetMpinBody, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+export const resetMpin = async (resetMpinBody: ResetMpinBody, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<MessageResponse>(getResetMpinUrl(),
+  return customFetch<unknown>(getResetMpinUrl(),
   {
     ...options,
     method: 'POST',
@@ -471,7 +472,7 @@ export const resetMpin = async (resetMpinBody: ResetMpinBody, options?: Paramete
 
 export const getResetMpinMutationKey = () => ['resetMpin'] as const;
 
-export const getResetMpinMutationOptions = <TError = ErrorType<unknown>,
+export const getResetMpinMutationOptions = <TError = ErrorType<MessageResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetMpin>>, TError,ResetMpinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof resetMpin>>, TError,ResetMpinMutationVariables, TContext> => {
 
@@ -500,11 +501,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type ResetMpinMutationResult = NonNullable<Awaited<ReturnType<typeof resetMpin>>>
     export type ResetMpinMutationBody = BodyType<ResetMpinBody>
-    export type ResetMpinMutationError = ErrorType<unknown>
+    export type ResetMpinMutationError = ErrorType<MessageResponse>
     export type ResetMpinMutationVariables = {data: BodyType<ResetMpinBody>}
 
-    /** @summary Reset MPIN via OTP */
-export const useResetMpin = <TError = ErrorType<unknown>,
+    /** @summary Disabled public MPIN reset */
+export const useResetMpin = <TError = ErrorType<MessageResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetMpin>>, TError,ResetMpinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof resetMpin>>,
@@ -2576,6 +2577,79 @@ export const useAdjustUserWallet = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getAdjustUserWalletMutationOptions(options), queryClient);
+    }
+
+export const getResetAdminUserMpinUrl = (userId: number,) => {
+
+
+
+
+  return `/api/admin/users/${userId}/reset-mpin`
+}
+
+/**
+ * @summary Reset a user's MPIN after identity verification
+ */
+export const resetAdminUserMpin = async (userId: number,
+    adminResetMpinBody: AdminResetMpinBody, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getResetAdminUserMpinUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminResetMpinBody)
+  }
+);}
+
+
+
+
+
+export const getResetAdminUserMpinMutationKey = () => ['resetAdminUserMpin'] as const;
+
+export const getResetAdminUserMpinMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAdminUserMpin>>, TError,ResetAdminUserMpinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAdminUserMpin>>, TError,ResetAdminUserMpinMutationVariables, TContext> => {
+
+const mutationKey = getResetAdminUserMpinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAdminUserMpin>>, ResetAdminUserMpinMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  resetAdminUserMpin(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAdminUserMpinMutationResult = NonNullable<Awaited<ReturnType<typeof resetAdminUserMpin>>>
+    export type ResetAdminUserMpinMutationBody = BodyType<AdminResetMpinBody>
+    export type ResetAdminUserMpinMutationError = ErrorType<unknown>
+    export type ResetAdminUserMpinMutationVariables = {userId: number;data: BodyType<AdminResetMpinBody>}
+
+    /** @summary Reset a user's MPIN after identity verification */
+export const useResetAdminUserMpin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAdminUserMpin>>, TError,ResetAdminUserMpinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resetAdminUserMpin>>,
+        TError,
+        ResetAdminUserMpinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResetAdminUserMpinMutationOptions(options), queryClient);
     }
 
 export const getGetAdminGamesUrl = (params?: GetAdminGamesParams,) => {

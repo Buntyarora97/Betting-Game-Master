@@ -42,6 +42,12 @@ export interface ResetMpinBody {
   newMpin: string;
 }
 
+export interface AdminResetMpinBody {
+  /** @pattern ^\d{6}$ */
+  newMpin: string;
+  identityVerified: boolean;
+}
+
 export interface RefreshTokenBody {
   refreshToken: string;
 }

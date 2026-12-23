@@ -3,6 +3,7 @@ import {
   useGetAdminUser,
   useUpdateAdminUser,
   useAdjustUserWallet,
+  useResetAdminUserMpin,
   getGetAdminUserQueryKey,
   getGetAdminUsersQueryKey,
   getGetAdminDashboardQueryKey,
@@ -19,7 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-import { ArrowLeft, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowLeft, KeyRound, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { useState } from "react";
 import { QueryError } from "@/components/query-error";
 
@@ -34,6 +35,10 @@ export default function UserDetail() {
   const [walletType, setWalletType] = useState<"credit" | "debit">("credit");
   const [walletAmount, setWalletAmount] = useState("");
   const [walletReason, setWalletReason] = useState("");
+  const [resetMpinOpen, setResetMpinOpen] = useState(false);
+  const [newMpin, setNewMpin] = useState("");
+  const [confirmMpin, setConfirmMpin] = useState("");
+  const [identityVerified, setIdentityVerified] = useState(false);
 
   const { data, isLoading, error, refetch, isFetching } = useGetAdminUser(userId, {
     query: { queryKey: getGetAdminUserQueryKey(userId), enabled: !!userId },
@@ -41,8 +46,36 @@ export default function UserDetail() {
 
   const updateMutation = useUpdateAdminUser();
   const walletMutation = useAdjustUserWallet();
+  const resetMpinMutation = useResetAdminUserMpin();
 
   const userDetail = data as any;
+
+  const handleResetMpin = () => {
+    if (!identityVerified) {
+      toast({ title: "Verify the account holder first", variant: "destructive" });
+      return;
+    }
+    if (!/^\d{6}$/.test(newMpin) || newMpin !== confirmMpin) {
+      toast({ title: "Check the new MPIN", description: "Enter the same six-digit MPIN twice.", variant: "destructive" });
+      return;
+    }
+    if (!window.confirm(`Reset the MPIN for ${userDetail?.user?.name || "this user"}? Only share it after identity verification.`)) return;
+
+    resetMpinMutation.mutate(
+      { userId, data: { newMpin, identityVerified: true } },
+      {
+        onSuccess: () => {
+          toast({ title: "MPIN reset", description: "Share the new MPIN only with the verified account holder." });
+          setResetMpinOpen(false);
+          setNewMpin("");
+          setConfirmMpin("");
+          setIdentityVerified(false);
+          queryClient.invalidateQueries({ queryKey: getGetAdminUserQueryKey(userId) });
+        },
+        onError: (e: any) => toast({ title: "MPIN reset failed", description: e?.data?.message || e.message, variant: "destructive" }),
+      },
+    );
+  };
 
   const toggleBlock = () => {
     if (!userDetail?.user) return;
@@ -142,6 +175,69 @@ export default function UserDetail() {
         >
           {user.isBlocked ? <><ShieldCheck className="w-4 h-4 mr-1" />Unblock User</> : <><ShieldAlert className="w-4 h-4 mr-1" />Block User</>}
         </Button>
+        <Button variant="outline" size="sm" onClick={() => setResetMpinOpen(true)}>
+          <KeyRound className="w-4 h-4 mr-1" />Reset MPIN
+        </Button>
+        <Dialog
+          open={resetMpinOpen}
+          onOpenChange={(open) => {
+            setResetMpinOpen(open);
+            if (!open) {
+              setNewMpin("");
+              setConfirmMpin("");
+              setIdentityVerified(false);
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader><DialogTitle>Reset user MPIN</DialogTitle></DialogHeader>
+            <p className="text-sm text-muted-foreground">
+              Verify this person through your trusted support process before resetting. The new MPIN is never written to the audit log.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="new-mpin">New six-digit MPIN</Label>
+              <Input
+                id="new-mpin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={6}
+                value={newMpin}
+                onChange={(event) => setNewMpin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="••••••"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm-mpin">Confirm MPIN</Label>
+              <Input
+                id="confirm-mpin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={6}
+                value={confirmMpin}
+                onChange={(event) => setConfirmMpin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="••••••"
+              />
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={identityVerified}
+                onChange={(event) => setIdentityVerified(event.target.checked)}
+                className="mt-1"
+              />
+              I verified this user's identity outside the app.
+            </label>
+            <Button
+              className="w-full"
+              onClick={handleResetMpin}
+              disabled={resetMpinMutation.isPending || !identityVerified || newMpin.length !== 6 || confirmMpin.length !== 6}
+            >
+              {resetMpinMutation.isPending ? "Resetting..." : "Confirm MPIN reset"}
+            </Button>
+          </DialogContent>
+        </Dialog>
         <Dialog open={walletOpen} onOpenChange={setWalletOpen}>
           <DialogTrigger asChild>
             <Button variant="outline" size="sm">

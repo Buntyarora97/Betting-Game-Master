@@ -77,6 +77,7 @@ export default function AuthScreen() {
   const [mpin, setMpin] = useState("");
   const [name, setName] = useState("");
   const [referralCode, setReferralCode] = useState("");
+  const [showRecoveryInfo, setShowRecoveryInfo] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(40)).current;
@@ -94,11 +95,11 @@ export default function AuthScreen() {
   const isPending = loginMutation.isPending || registerMutation.isPending;
 
   const handleSubmit = async () => {
-    if (!mobile || !mpin) {
-      Alert.alert("Required", "Please enter mobile and MPIN");
+    if (!/^\d{10}$/.test(mobile)) {
+      Alert.alert("Invalid mobile", "Enter your 10-digit mobile number.");
       return;
     }
-    if (mpin.length !== 6) {
+    if (!/^\d{6}$/.test(mpin)) {
       Alert.alert("Invalid MPIN", "MPIN must be exactly 6 digits");
       return;
     }
@@ -183,13 +184,13 @@ export default function AuthScreen() {
               <View style={styles.toggle}>
                 <TouchableOpacity
                   style={[styles.toggleBtn, mode === "login" && styles.toggleActive]}
-                  onPress={() => { setMode("login"); Haptics.selectionAsync(); }}
+                  onPress={() => { setMode("login"); setShowRecoveryInfo(false); Haptics.selectionAsync(); }}
                 >
                   <Text style={[styles.toggleText, mode === "login" && styles.toggleActiveText]}>Login</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.toggleBtn, mode === "register" && styles.toggleActive]}
-                  onPress={() => { setMode("register"); Haptics.selectionAsync(); }}
+                  onPress={() => { setMode("register"); setShowRecoveryInfo(false); Haptics.selectionAsync(); }}
                 >
                   <Text style={[styles.toggleText, mode === "register" && styles.toggleActiveText]}>Register</Text>
                 </TouchableOpacity>
@@ -217,7 +218,7 @@ export default function AuthScreen() {
                     placeholder="10-digit mobile number"
                     placeholderTextColor="#4A4E6A"
                     value={mobile}
-                    onChangeText={setMobile}
+                      onChangeText={(value) => setMobile(value.replace(/\D/g, "").slice(0, 10))}
                     keyboardType="phone-pad"
                     maxLength={10}
                   />
@@ -229,7 +230,7 @@ export default function AuthScreen() {
                     placeholder="••••••"
                     placeholderTextColor="#4A4E6A"
                     value={mpin}
-                    onChangeText={setMpin}
+                      onChangeText={(value) => setMpin(value.replace(/\D/g, "").slice(0, 6))}
                     keyboardType="number-pad"
                     maxLength={6}
                     secureTextEntry
@@ -269,6 +270,25 @@ export default function AuthScreen() {
                     )}
                   </LinearGradient>
                 </TouchableOpacity>
+                {mode === "login" && (
+                  <View style={styles.recoverySection}>
+                    <TouchableOpacity
+                      testID="forgot-mpin"
+                      accessibilityRole="button"
+                      onPress={() => setShowRecoveryInfo((visible) => !visible)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.forgotMpinText}>Forgot MPIN?</Text>
+                    </TouchableOpacity>
+                    {showRecoveryInfo && (
+                      <View style={styles.recoveryNotice}>
+                        <Text style={styles.recoveryNoticeText}>
+                          Contact your 3 Batti administrator. They must verify your identity before resetting your MPIN. Never share your current MPIN.
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
             </View>
 
@@ -436,6 +456,28 @@ const styles = StyleSheet.create({
     color: "#0A0C10",
     fontFamily: "Inter_700Bold",
     letterSpacing: 0.5,
+  },
+  recoverySection: { alignItems: "center", gap: 10 },
+  forgotMpinText: {
+    color: "#D4AF37",
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    paddingVertical: 4,
+  },
+  recoveryNotice: {
+    width: "100%",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "rgba(212,175,55,0.25)",
+    backgroundColor: "rgba(212,175,55,0.07)",
+    padding: 12,
+  },
+  recoveryNoticeText: {
+    color: "#C7C9D4",
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
   },
   footer: {
     textAlign: "center",

@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 
 function requireSecret(name: string): string {
   const value = process.env[name];
@@ -25,7 +26,7 @@ export function generateAccessToken(payload: { id: number; role?: string }): str
 }
 
 export function generateRefreshToken(payload: { id: number }): string {
-  return jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: "30d" });
+  return jwt.sign({ ...payload, jti: randomUUID() }, JWT_REFRESH_SECRET, { expiresIn: "30d" });
 }
 
 export function verifyAccessToken(token: string): { id: number; role?: string } {

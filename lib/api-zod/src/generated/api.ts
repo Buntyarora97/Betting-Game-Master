@@ -68,21 +68,18 @@ export const LoginResponse = zod.object({
 
 
 /**
- * @summary Verify OTP
+ * @summary Disabled until verified OTP delivery is configured
  */
 export const VerifyOtpBody = zod.object({
   "mobile": zod.string(),
   "otp": zod.string()
 })
 
-export const VerifyOtpResponse = zod.object({
-  "message": zod.string(),
-  "success": zod.boolean()
-})
+export const VerifyOtpResponse = zod.void()
 
 
 /**
- * @summary Reset MPIN via OTP
+ * @summary Disabled public MPIN reset
  */
 export const ResetMpinBody = zod.object({
   "mobile": zod.string(),
@@ -90,10 +87,7 @@ export const ResetMpinBody = zod.object({
   "newMpin": zod.string()
 })
 
-export const ResetMpinResponse = zod.object({
-  "message": zod.string(),
-  "success": zod.boolean()
-})
+export const ResetMpinResponse = zod.void()
 
 
 /**
@@ -644,6 +638,27 @@ export const AdjustUserWalletBody = zod.object({
 })
 
 export const AdjustUserWalletResponse = zod.object({
+  "message": zod.string(),
+  "success": zod.boolean()
+})
+
+
+/**
+ * @summary Reset a user's MPIN after identity verification
+ */
+export const ResetAdminUserMpinParams = zod.object({
+  "userId": zod.coerce.number().int()
+})
+
+export const resetAdminUserMpinBodyNewMpinRegExp = new RegExp('^\\d{6}$');
+
+
+export const ResetAdminUserMpinBody = zod.object({
+  "newMpin": zod.string().regex(resetAdminUserMpinBodyNewMpinRegExp),
+  "identityVerified": zod.boolean()
+})
+
+export const ResetAdminUserMpinResponse = zod.object({
   "message": zod.string(),
   "success": zod.boolean()
 })

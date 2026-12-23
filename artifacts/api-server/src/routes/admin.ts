@@ -20,6 +20,7 @@ import {
   defaultGameSettings,
   getGameSettings,
 } from "../lib/game-settings.js";
+import { hashPassword } from "../lib/auth.js";
 
 const router = Router();
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -282,6 +283,55 @@ router.put("/admin/users/:userId", authenticateAdmin, async (req, res): Promise<
     return;
   }
   res.json({ message: "User updated", success: true });
+});
+
+// POST /admin/users/:userId/reset-mpin
+router.post("/admin/users/:userId/reset-mpin", authenticateAdmin, async (req, res): Promise<void> => {
+  const adminId = (req as any).admin.id;
+  const raw = Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId;
+  const userId = parseInt(raw, 10);
+  const { newMpin, identityVerified } = req.body ?? {};
+
+  if (
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    typeof newMpin !== "string" ||
+    !/^\d{6}$/.test(newMpin) ||
+    identityVerified !== true
+  ) {
+    res.status(400).json({
+      message: "Provide a valid six-digit MPIN and confirm identity verification",
+      success: false,
+    });
+    return;
+  }
+
+  const reset = await db.transaction(async (transaction) => {
+    const [user] = await transaction
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.id, userId))
+      .for("update");
+    if (!user) return false;
+
+    await transaction
+      .update(usersTable)
+      .set({ mpinHash: hashPassword(newMpin), refreshToken: null })
+      .where(eq(usersTable.id, userId));
+    await transaction.insert(auditLogsTable).values({
+      adminId,
+      action: "reset_user_mpin",
+      details: `MPIN reset for user ${userId}; identity verified by admin`,
+      ipAddress: req.ip,
+    });
+    return true;
+  });
+
+  if (!reset) {
+    res.status(404).json({ message: "User not found", success: false });
+    return;
+  }
+  res.json({ message: "MPIN reset. Share it only with the verified account holder.", success: true });
 });
 
 // PUT /admin/users/:userId/wallet
