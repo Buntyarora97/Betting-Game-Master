@@ -50,13 +50,11 @@ function createPaymentReference() {
 
 function createUpiPaymentUri(
   upiId: string,
-  displayName: string,
   amount: number,
   reference: string,
 ) {
   const params = new URLSearchParams({
     pa: upiId,
-    pn: displayName,
     am: amount.toFixed(2),
     cu: "INR",
     tn: `3 Batti deposit ${reference}`,
@@ -137,11 +135,10 @@ export default function WalletScreen() {
     if (!isDepositAmountValid || !upi?.upiId || !qrReference) return null;
     return createUpiPaymentUri(
       upi.upiId,
-      upi.displayName || "3 Batti",
       parsedDepositAmount,
       qrReference,
     );
-  }, [isDepositAmountValid, parsedDepositAmount, qrReference, upi?.displayName, upi?.upiId]);
+  }, [isDepositAmountValid, parsedDepositAmount, qrReference, upi?.upiId]);
 
   if (!isAuthenticated) {
     return (
@@ -196,7 +193,6 @@ export default function WalletScreen() {
     const reference = qrReference || createPaymentReference();
     const paymentUri = createUpiPaymentUri(
       upi.upiId,
-      upi.displayName || "3 Batti",
       parsedDepositAmount,
       reference,
     );
@@ -434,7 +430,7 @@ export default function WalletScreen() {
               <View style={styles.upiCard}>
                 <View style={styles.qrSection}>
                   <Text style={styles.qrScanLabel}>Scan to pay exactly ₹{parsedDepositAmount.toFixed(2)}</Text>
-                  <Text style={styles.upiHint}>Pay to: {upi.displayName || "3 Batti"} · {upi.upiId}</Text>
+                  <Text style={styles.upiHint}>Pay to UPI ID: {upi.upiId}</Text>
                   <View style={styles.qrImageWrapper}>
                     <QRCode
                       value={upiPaymentUri}
@@ -445,7 +441,7 @@ export default function WalletScreen() {
                   </View>
                 </View>
                 <Text style={styles.upiHint}>
-                  Use the QR from another device, or select an app above. Your UTR is still checked by an admin before the wallet is credited.
+                  Verify the recipient shown in your UPI app before paying. Submit the UTR only after payment succeeds; an admin must verify it before the wallet is credited.
                 </Text>
               </View>
             )}

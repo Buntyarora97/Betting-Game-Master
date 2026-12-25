@@ -179,7 +179,7 @@ router.get("/payment/upi-details", authenticate, async (req, res): Promise<void>
       .orderBy(upiSettingsTable.displayOrder);
 
     if (activeUpis.length === 0) {
-      res.json({ upiId: null, qrImageUrl: null, displayName: "3 Batti Payments" });
+      res.json({ upiId: null, qrImageUrl: null });
       return;
     }
 
@@ -187,7 +187,6 @@ router.get("/payment/upi-details", authenticate, async (req, res): Promise<void>
     res.json({
       upiId: assignedUpi.upiId,
       qrImageUrl: null,
-      displayName: "3 Batti Payments",
     });
   } catch (err: any) {
     logger.error({ err }, "Get UPI details error");
