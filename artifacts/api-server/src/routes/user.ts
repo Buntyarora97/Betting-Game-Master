@@ -31,8 +31,46 @@ router.get("/user/profile", authenticate, async (req, res): Promise<void> => {
 router.put("/user/profile", authenticate, async (req, res): Promise<void> => {
   try {
     const userId = (req as any).user.id;
-    const { name, email } = req.body;
-    const [user] = await db.update(usersTable).set({ name, email }).where(eq(usersTable.id, userId)).returning();
+    const { name } = req.body;
+    const updates: { name?: string; email?: string | null } = {};
+    if (name !== undefined) {
+      if (typeof name !== "string" || !name.trim()) {
+        res.status(400).json({ message: "Name cannot be empty", success: false });
+        return;
+      }
+      updates.name = name.trim();
+    }
+    if (req.body.email !== undefined) {
+      if (req.body.email === null || req.body.email === "") {
+        updates.email = null;
+      } else if (
+        typeof req.body.email !== "string" ||
+        req.body.email.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(req.body.email.trim())
+      ) {
+        res.status(400).json({ message: "Enter a valid email address", success: false });
+        return;
+      } else {
+        updates.email = req.body.email.trim().toLowerCase();
+      }
+    }
+    if (Object.keys(updates).length === 0) {
+      res.status(400).json({ message: "No profile fields to update", success: false });
+      return;
+    }
+    const [currentUser] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+    if (!currentUser) {
+      res.status(404).json({ message: "User not found", success: false });
+      return;
+    }
+    if (updates.email !== undefined && updates.email !== currentUser.email) {
+      const currentMpin = req.body.currentMpin;
+      if (typeof currentMpin !== "string" || !/^\d{6}$/.test(currentMpin) || !comparePassword(currentMpin, currentUser.mpinHash)) {
+        res.status(400).json({ message: "Enter your current 6-digit MPIN to change the recovery email.", success: false });
+        return;
+      }
+    }
+    const [user] = await db.update(usersTable).set(updates).where(eq(usersTable.id, userId)).returning();
     res.json({
       id: user.id, name: user.name, mobile: user.mobile, email: user.email,
       referralCode: user.referralCode, kycStatus: user.kycStatus,

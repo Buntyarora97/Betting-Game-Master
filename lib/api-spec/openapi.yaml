@@ -97,11 +97,42 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /auth/request-mpin-reset:
+    post:
+      operationId: requestMpinReset
+      tags: [auth]
+      summary: Send a reset code to the registered email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestMpinResetBody"
+      responses:
+        "200":
+          description: Generic response to prevent account discovery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "503":
+          description: Email delivery is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
   /auth/reset-mpin:
     post:
       operationId: resetMpin
       tags: [auth]
-      summary: Disabled public MPIN reset
+      summary: Confirm email code and reset MPIN
       requestBody:
         required: true
         content:
@@ -109,8 +140,14 @@ paths:
             schema:
               $ref: "#/components/schemas/ResetMpinBody"
       responses:
-        "410":
-          description: Public MPIN reset is disabled
+        "200":
+          description: MPIN reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          description: Invalid or expired code
           content:
             application/json:
               schema:
@@ -1011,13 +1048,26 @@ components:
       properties:
         mobile:
           type: string
+        email:
+          type: string
+          format: email
         name:
           type: string
         mpin:
           type: string
         referralCode:
           type: string
-      required: [mobile, name, mpin]
+      required: [mobile, email, name, mpin]
+
+    RequestMpinResetBody:
+      type: object
+      properties:
+        mobile:
+          type: string
+        email:
+          type: string
+          format: email
+      required: [mobile, email]
 
     LoginBody:
       type: object
@@ -1051,11 +1101,14 @@ components:
       properties:
         mobile:
           type: string
+        email:
+          type: string
+          format: email
         otp:
           type: string
         newMpin:
           type: string
-      required: [mobile, otp, newMpin]
+      required: [mobile, email, otp, newMpin]
 
     AdminResetMpinBody:
       type: object
@@ -1126,6 +1179,10 @@ components:
           type: string
         email:
           type: string
+          format: email
+        currentMpin:
+          type: string
+          pattern: '^\d{6}$'
 
     Wallet:
       type: object

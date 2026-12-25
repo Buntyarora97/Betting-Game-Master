@@ -20,6 +20,7 @@ export const HealthCheckResponse = zod.object({
  */
 export const RegisterBody = zod.object({
   "mobile": zod.string(),
+  "email": zod.email(),
   "name": zod.string(),
   "mpin": zod.string(),
   "referralCode": zod.string().optional()
@@ -79,15 +80,33 @@ export const VerifyOtpResponse = zod.void()
 
 
 /**
- * @summary Disabled public MPIN reset
+ * @summary Send a reset code to the registered email
+ */
+export const RequestMpinResetBody = zod.object({
+  "mobile": zod.string(),
+  "email": zod.email()
+})
+
+export const RequestMpinResetResponse = zod.object({
+  "message": zod.string(),
+  "success": zod.boolean()
+})
+
+
+/**
+ * @summary Confirm email code and reset MPIN
  */
 export const ResetMpinBody = zod.object({
   "mobile": zod.string(),
+  "email": zod.email(),
   "otp": zod.string(),
   "newMpin": zod.string()
 })
 
-export const ResetMpinResponse = zod.void()
+export const ResetMpinResponse = zod.object({
+  "message": zod.string(),
+  "success": zod.boolean()
+})
 
 
 /**
@@ -158,9 +177,13 @@ export const GetUserProfileResponse = zod.object({
 /**
  * @summary Update user profile
  */
+export const updateUserProfileBodyCurrentMpinRegExp = new RegExp('^\\d{6}$');
+
+
 export const UpdateUserProfileBody = zod.object({
   "name": zod.string().optional(),
-  "email": zod.string().optional()
+  "email": zod.email().optional(),
+  "currentMpin": zod.string().regex(updateUserProfileBodyCurrentMpinRegExp).optional()
 })
 
 export const UpdateUserProfileResponse = zod.object({

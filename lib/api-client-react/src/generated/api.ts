@@ -63,6 +63,7 @@ import type {
   ReferralData,
   RefreshTokenBody,
   RegisterBody,
+  RequestMpinResetBody,
   ResetMpinBody,
   Transaction,
   TransactionList,
@@ -444,6 +445,78 @@ export const useVerifyOtp = <TError = ErrorType<MessageResponse>,
       return useMutation(getVerifyOtpMutationOptions(options), queryClient);
     }
 
+export const getRequestMpinResetUrl = () => {
+
+
+
+
+  return `/api/auth/request-mpin-reset`
+}
+
+/**
+ * @summary Send a reset code to the registered email
+ */
+export const requestMpinReset = async (requestMpinResetBody: RequestMpinResetBody, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getRequestMpinResetUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(requestMpinResetBody)
+  }
+);}
+
+
+
+
+
+export const getRequestMpinResetMutationKey = () => ['requestMpinReset'] as const;
+
+export const getRequestMpinResetMutationOptions = <TError = ErrorType<MessageResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestMpinReset>>, TError,RequestMpinResetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestMpinReset>>, TError,RequestMpinResetMutationVariables, TContext> => {
+
+const mutationKey = getRequestMpinResetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestMpinReset>>, RequestMpinResetMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestMpinReset(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestMpinResetMutationResult = NonNullable<Awaited<ReturnType<typeof requestMpinReset>>>
+    export type RequestMpinResetMutationBody = BodyType<RequestMpinResetBody>
+    export type RequestMpinResetMutationError = ErrorType<MessageResponse>
+    export type RequestMpinResetMutationVariables = {data: BodyType<RequestMpinResetBody>}
+
+    /** @summary Send a reset code to the registered email */
+export const useRequestMpinReset = <TError = ErrorType<MessageResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestMpinReset>>, TError,RequestMpinResetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestMpinReset>>,
+        TError,
+        RequestMpinResetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestMpinResetMutationOptions(options), queryClient);
+    }
+
 export const getResetMpinUrl = () => {
 
 
@@ -453,11 +526,11 @@ export const getResetMpinUrl = () => {
 }
 
 /**
- * @summary Disabled public MPIN reset
+ * @summary Confirm email code and reset MPIN
  */
-export const resetMpin = async (resetMpinBody: ResetMpinBody, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+export const resetMpin = async (resetMpinBody: ResetMpinBody, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
 
-  return customFetch<unknown>(getResetMpinUrl(),
+  return customFetch<MessageResponse>(getResetMpinUrl(),
   {
     ...options,
     method: 'POST',
@@ -504,7 +577,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ResetMpinMutationError = ErrorType<MessageResponse>
     export type ResetMpinMutationVariables = {data: BodyType<ResetMpinBody>}
 
-    /** @summary Disabled public MPIN reset */
+    /** @summary Confirm email code and reset MPIN */
 export const useResetMpin = <TError = ErrorType<MessageResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetMpin>>, TError,ResetMpinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<

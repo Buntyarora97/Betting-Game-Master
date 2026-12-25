@@ -16,9 +16,15 @@ export interface MessageResponse {
 
 export interface RegisterBody {
   mobile: string;
+  email: string;
   name: string;
   mpin: string;
   referralCode?: string;
+}
+
+export interface RequestMpinResetBody {
+  mobile: string;
+  email: string;
 }
 
 export interface LoginBody {
@@ -38,6 +44,7 @@ export interface VerifyOtpBody {
 
 export interface ResetMpinBody {
   mobile: string;
+  email: string;
   otp: string;
   newMpin: string;
 }
@@ -86,6 +93,8 @@ export interface AuthResponse {
 export interface UpdateProfileBody {
   name?: string;
   email?: string;
+  /** @pattern ^\d{6}$ */
+  currentMpin?: string;
 }
 
 export interface Wallet {

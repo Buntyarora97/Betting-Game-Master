@@ -9,3 +9,4 @@ export * from "./audit_logs";
 export * from "./referral_earnings";
 export * from "./bank_details";
 export * from "./game_settings";
+export * from "./email_otp_challenges";

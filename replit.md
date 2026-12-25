@@ -17,6 +17,7 @@ A complete color/number betting game platform with a React Native mobile app, Re
 - Required env: `DATABASE_URL` — existing PostgreSQL connection, supplied by the Replit environment; do not put credentials in source
 - Required secret: `SESSION_SECRET` — JWT signing secret; the API refuses to start without it.
 - Admin bootstrap secrets: `ADMIN_BOOTSTRAP_USERNAME` (3–64 characters) and `ADMIN_BOOTSTRAP_PASSWORD` (12–256 characters). Set both in Replit Secrets before restarting the API to create or rotate the initial admin account. The imported default admin is disabled when no new bootstrap credentials are configured.
+- MPIN email recovery sends codes through the Resend API. Hostinger must have `RESEND_API_KEY` as a private secret and `MAIL_FROM` as a sender address on a Resend-verified domain; Replit secrets do not transfer to Hostinger. Resend's free plan still requires a domain the owner controls. New registrations require a recovery email; existing users can add one in Profile after confirming their current MPIN, while accounts without one retain admin-verified recovery. Codes expire after 10 minutes, allow five attempts, and have a 60-second resend cooldown.
 - Health check: `GET /api/healthz` returns `{"status":"ok"}`.
 - The imported backend initializes missing tables and seeds default game settings. Admin login is only bootstrapped from the secure environment values above; no default username/password is shipped.
 - After first startup on a fresh development database, apply `scripts/setup-development.sql` in the development SQL console. This non-destructive correction adds the transaction-fee column omitted by the imported initializer; it has already been applied here. Do not run development setup scripts against production.
@@ -85,7 +86,7 @@ A complete color/number betting game platform with a React Native mobile app, Re
 ## Hostinger Deployment
 
 1. Use a PostgreSQL database that the Hostinger Node.js app can reach. Replit's development database is not automatically copied to Hostinger.
-2. Configure `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_USERNAME`, and `ADMIN_BOOTSTRAP_PASSWORD` in Hostinger's private environment settings. Use a new, strong session secret and a 12+ character admin password.
+2. Configure `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_PASSWORD`, `RESEND_API_KEY`, and `MAIL_FROM` in Hostinger's private environment settings. `MAIL_FROM` must use a domain verified with Resend. Use a new, strong session secret and a 12+ character admin password.
 3. Deploy the full workspace root as a Hostinger Node.js app (the API depends on workspace packages). Select Node.js 24 and pnpm; for the first build against a fresh Hostinger database, use `hostinger:api-initial-build`. After that succeeds, change the build script to `hostinger:api-build` for later deployments. Set the entry file to `artifacts/api-server/dist/index.mjs`; Hostinger provides `PORT`.
 4. `hostinger:api-initial-build` applies the Drizzle schema and builds the API. Run it only against a new, empty Hostinger database. Inspect and back up existing databases before any schema changes.
 5. Build the admin bundle with `VITE_API_URL=https://YOUR-API-DOMAIN BASE_PATH=/ bash scripts/package-admin-hostinger.sh`. Do not add `/api` to `VITE_API_URL`.

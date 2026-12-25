@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname, useRouter } from "expo-router";
-import { useLogin, useRegister } from "@workspace/api-client-react";
+import { useLogin, useRegister, useRequestMpinReset, useResetMpin } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import * as Haptics from "expo-haptics";
@@ -76,8 +76,14 @@ export default function AuthScreen() {
   const [mobile, setMobile] = useState("");
   const [mpin, setMpin] = useState("");
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [referralCode, setReferralCode] = useState("");
-  const [showRecoveryInfo, setShowRecoveryInfo] = useState(false);
+  const [showMpinRecovery, setShowMpinRecovery] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState("");
+  const [recoveryOtp, setRecoveryOtp] = useState("");
+  const [recoveryNewMpin, setRecoveryNewMpin] = useState("");
+  const [recoveryConfirmMpin, setRecoveryConfirmMpin] = useState("");
+  const [recoveryStep, setRecoveryStep] = useState<"request" | "reset">("request");
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(40)).current;
@@ -91,8 +97,14 @@ export default function AuthScreen() {
 
   const loginMutation = useLogin();
   const registerMutation = useRegister();
+  const requestMpinResetMutation = useRequestMpinReset();
+  const resetMpinMutation = useResetMpin();
 
-  const isPending = loginMutation.isPending || registerMutation.isPending;
+  const isPending =
+    loginMutation.isPending ||
+    registerMutation.isPending ||
+    requestMpinResetMutation.isPending ||
+    resetMpinMutation.isPending;
 
   const handleSubmit = async () => {
     if (!/^\d{10}$/.test(mobile)) {
@@ -107,6 +119,10 @@ export default function AuthScreen() {
       Alert.alert("Required", "Please enter your name");
       return;
     }
+    if (mode === "register" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert("Invalid email", "Enter an email address you can access for MPIN recovery.");
+      return;
+    }
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
@@ -117,7 +133,7 @@ export default function AuthScreen() {
         await login(d.accessToken, d.refreshToken, d.user);
       } else {
         const data = await registerMutation.mutateAsync({
-          data: { mobile, mpin, name, referralCode: referralCode || undefined },
+          data: { mobile, email: email.trim().toLowerCase(), mpin, name, referralCode: referralCode || undefined },
         });
         const d = data as any;
         await login(d.accessToken, d.refreshToken, d.user);
@@ -127,6 +143,59 @@ export default function AuthScreen() {
     } catch (e: any) {
       const msg = e?.data?.message || e?.message || "Something went wrong";
       Alert.alert("Error", msg);
+    }
+  };
+
+  const handleRequestMpinOtp = async () => {
+    if (!/^\d{10}$/.test(mobile)) {
+      Alert.alert("Mobile required", "Enter the 10-digit mobile number registered with your account.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail.trim())) {
+      Alert.alert("Invalid email", "Enter the email address registered with your account.");
+      return;
+    }
+    try {
+      await requestMpinResetMutation.mutateAsync({
+        data: { mobile, email: recoveryEmail.trim().toLowerCase() },
+      });
+      setRecoveryStep("reset");
+      Alert.alert(
+        "Check your email",
+        "If the mobile number and email match, a code was sent. Check spam too; if no email arrives, contact support.",
+      );
+    } catch (error: any) {
+      Alert.alert("Could not send code", error?.data?.message || error?.message || "Try again later.");
+    }
+  };
+
+  const handleConfirmMpinReset = async () => {
+    if (!/^\d{6}$/.test(recoveryOtp)) {
+      Alert.alert("Invalid code", "Enter the 6-digit code from your email.");
+      return;
+    }
+    if (!/^\d{6}$/.test(recoveryNewMpin) || recoveryNewMpin !== recoveryConfirmMpin) {
+      Alert.alert("Check your new MPIN", "Enter the same 6-digit MPIN twice.");
+      return;
+    }
+    try {
+      await resetMpinMutation.mutateAsync({
+        data: {
+          mobile,
+          email: recoveryEmail.trim().toLowerCase(),
+          otp: recoveryOtp,
+          newMpin: recoveryNewMpin,
+        },
+      });
+      setMpin("");
+      setShowMpinRecovery(false);
+      setRecoveryStep("request");
+      setRecoveryOtp("");
+      setRecoveryNewMpin("");
+      setRecoveryConfirmMpin("");
+      Alert.alert("MPIN changed", "Log in with your new 6-digit MPIN.");
+    } catch (error: any) {
+      Alert.alert("MPIN reset failed", error?.data?.message || error?.message || "The code may be invalid or expired.");
     }
   };
 
@@ -184,13 +253,13 @@ export default function AuthScreen() {
               <View style={styles.toggle}>
                 <TouchableOpacity
                   style={[styles.toggleBtn, mode === "login" && styles.toggleActive]}
-                  onPress={() => { setMode("login"); setShowRecoveryInfo(false); Haptics.selectionAsync(); }}
+                  onPress={() => { setMode("login"); setShowMpinRecovery(false); Haptics.selectionAsync(); }}
                 >
                   <Text style={[styles.toggleText, mode === "login" && styles.toggleActiveText]}>Login</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.toggleBtn, mode === "register" && styles.toggleActive]}
-                  onPress={() => { setMode("register"); setShowRecoveryInfo(false); Haptics.selectionAsync(); }}
+                  onPress={() => { setMode("register"); setShowMpinRecovery(false); Haptics.selectionAsync(); }}
                 >
                   <Text style={[styles.toggleText, mode === "register" && styles.toggleActiveText]}>Register</Text>
                 </TouchableOpacity>
@@ -223,6 +292,22 @@ export default function AuthScreen() {
                     maxLength={10}
                   />
                 </View>
+                {mode === "register" && (
+                  <View style={styles.inputWrapper}>
+                    <Text style={styles.inputLabel}>Recovery Email</Text>
+                    <TextInput
+                      testID="register-email"
+                      style={styles.input}
+                      placeholder="name@example.com"
+                      placeholderTextColor="#4A4E6A"
+                      value={email}
+                      onChangeText={setEmail}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoComplete="email"
+                    />
+                  </View>
+                )}
                 <View style={styles.inputWrapper}>
                   <Text style={styles.inputLabel}>6-digit MPIN</Text>
                   <TextInput
@@ -275,16 +360,116 @@ export default function AuthScreen() {
                     <TouchableOpacity
                       testID="forgot-mpin"
                       accessibilityRole="button"
-                      onPress={() => setShowRecoveryInfo((visible) => !visible)}
+                      onPress={() => {
+                        setShowMpinRecovery((visible) => !visible);
+                        setRecoveryStep("request");
+                        setRecoveryOtp("");
+                        setRecoveryNewMpin("");
+                        setRecoveryConfirmMpin("");
+                      }}
                       activeOpacity={0.75}
                     >
                       <Text style={styles.forgotMpinText}>Forgot MPIN?</Text>
                     </TouchableOpacity>
-                    {showRecoveryInfo && (
-                      <View style={styles.recoveryNotice}>
+                    {showMpinRecovery && (
+                      <View style={styles.recoveryPanel}>
+                        <Text style={styles.recoveryTitle}>Reset MPIN with email</Text>
                         <Text style={styles.recoveryNoticeText}>
-                          Contact your 3 Batti administrator. They must verify your identity before resetting your MPIN. Never share your current MPIN.
+                          Enter the mobile number above and the email saved on your account. Reset codes expire in 10 minutes. If no email is registered, contact an administrator.
                         </Text>
+                        <View style={styles.inputWrapper}>
+                          <Text style={styles.inputLabel}>Registered Email</Text>
+                          <TextInput
+                            testID="recovery-email"
+                            style={styles.input}
+                            placeholder="name@example.com"
+                            placeholderTextColor="#4A4E6A"
+                            value={recoveryEmail}
+                            onChangeText={setRecoveryEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            autoComplete="email"
+                          />
+                        </View>
+                        {recoveryStep === "reset" && (
+                          <>
+                            <View style={styles.inputWrapper}>
+                              <Text style={styles.inputLabel}>Email Code</Text>
+                              <TextInput
+                                testID="recovery-otp"
+                                style={styles.input}
+                                placeholder="6-digit code"
+                                placeholderTextColor="#4A4E6A"
+                                value={recoveryOtp}
+                                onChangeText={(value) => setRecoveryOtp(value.replace(/\D/g, "").slice(0, 6))}
+                                keyboardType="number-pad"
+                                maxLength={6}
+                              />
+                            </View>
+                            <View style={styles.inputWrapper}>
+                              <Text style={styles.inputLabel}>New 6-digit MPIN</Text>
+                              <TextInput
+                                testID="recovery-new-mpin"
+                                style={styles.input}
+                                placeholder="••••••"
+                                placeholderTextColor="#4A4E6A"
+                                value={recoveryNewMpin}
+                                onChangeText={(value) => setRecoveryNewMpin(value.replace(/\D/g, "").slice(0, 6))}
+                                keyboardType="number-pad"
+                                maxLength={6}
+                                secureTextEntry
+                              />
+                            </View>
+                            <View style={styles.inputWrapper}>
+                              <Text style={styles.inputLabel}>Confirm New MPIN</Text>
+                              <TextInput
+                                testID="recovery-confirm-mpin"
+                                style={styles.input}
+                                placeholder="••••••"
+                                placeholderTextColor="#4A4E6A"
+                                value={recoveryConfirmMpin}
+                                onChangeText={(value) => setRecoveryConfirmMpin(value.replace(/\D/g, "").slice(0, 6))}
+                                keyboardType="number-pad"
+                                maxLength={6}
+                                secureTextEntry
+                              />
+                            </View>
+                          </>
+                        )}
+                        <TouchableOpacity
+                          testID={recoveryStep === "request" ? "send-recovery-code" : "submit-mpin-reset"}
+                          onPress={recoveryStep === "request" ? handleRequestMpinOtp : handleConfirmMpinReset}
+                          disabled={requestMpinResetMutation.isPending || resetMpinMutation.isPending}
+                          activeOpacity={0.85}
+                        >
+                          <LinearGradient
+                            colors={["#D4AF37", "#A07820"]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={styles.submitBtn}
+                          >
+                            {(requestMpinResetMutation.isPending || resetMpinMutation.isPending) ? (
+                              <ActivityIndicator color="#0A0C10" />
+                            ) : (
+                              <Text style={styles.submitText}>
+                                {recoveryStep === "request" ? "Send Email Code" : "Reset MPIN"}
+                              </Text>
+                            )}
+                          </LinearGradient>
+                        </TouchableOpacity>
+                        {recoveryStep === "reset" && (
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => {
+                              setRecoveryStep("request");
+                              setRecoveryOtp("");
+                              setRecoveryNewMpin("");
+                              setRecoveryConfirmMpin("");
+                            }}
+                          >
+                            <Text style={styles.forgotMpinText}>Change email or resend later</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
                     )}
                   </View>
@@ -464,13 +649,20 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     paddingVertical: 4,
   },
-  recoveryNotice: {
+  recoveryPanel: {
     width: "100%",
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: "rgba(212,175,55,0.25)",
-    backgroundColor: "rgba(212,175,55,0.07)",
-    padding: 12,
+    backgroundColor: "rgba(18,21,30,0.95)",
+    padding: 14,
+    gap: 12,
+  },
+  recoveryTitle: {
+    color: "#D4AF37",
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
   },
   recoveryNoticeText: {
     color: "#C7C9D4",

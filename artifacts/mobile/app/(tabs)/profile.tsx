@@ -12,10 +12,13 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  getGetUserProfileQueryKey,
   useGetUserProfile,
   useGetUserReferrals,
   useUpdateBankDetails,
+  useUpdateUserProfile,
   useGetBankDetails,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,7 +30,11 @@ type ProfileTab = "info" | "referral" | "bank";
 export default function ProfileScreen() {
   const colors = useColors();
   const { user, logout, isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<ProfileTab>("info");
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [emailInput, setEmailInput] = useState("");
+  const [currentMpin, setCurrentMpin] = useState("");
 
   const [upiId, setUpiId] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
@@ -38,6 +45,7 @@ export default function ProfileScreen() {
   const { data: referralData } = useGetUserReferrals({ query: { enabled: isAuthenticated && activeTab === "referral" } });
   const { data: bankData } = useGetBankDetails({ query: { enabled: isAuthenticated && activeTab === "bank" } });
   const updateBankMutation = useUpdateBankDetails();
+  const updateProfileMutation = useUpdateUserProfile();
 
   const profile = (profileData || user) as any;
   const referral = referralData as any;
@@ -69,6 +77,30 @@ export default function ProfileScreen() {
       Alert.alert("Saved ✓", "Bank details updated successfully");
     } catch (e: any) {
       Alert.alert("Error", e?.data?.message || "Failed to save");
+    }
+  };
+
+  const handleSaveRecoveryEmail = async () => {
+    const normalizedEmail = emailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      Alert.alert("Invalid email", "Enter an email address you can access.");
+      return;
+    }
+    if (!/^\d{6}$/.test(currentMpin)) {
+      Alert.alert("Current MPIN required", "Enter your 6-digit MPIN to change your recovery email.");
+      return;
+    }
+    try {
+      const updated = await updateProfileMutation.mutateAsync({
+        data: { name: profile?.name || user?.name || "Player", email: normalizedEmail, currentMpin },
+      });
+      queryClient.setQueryData(getGetUserProfileQueryKey(), updated);
+      setEditingEmail(false);
+      setCurrentMpin("");
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert("Email saved", "Use this inbox for future MPIN reset codes.");
+    } catch (error: any) {
+      Alert.alert("Could not save email", error?.data?.message || error?.message || "Try again.");
     }
   };
 
@@ -160,6 +192,69 @@ export default function ProfileScreen() {
         {/* Info Tab */}
         {activeTab === "info" && (
           <View style={styles.section}>
+            <View style={styles.recoveryEmailCard}>
+              <Text style={styles.sectionTitle}>MPIN Recovery Email</Text>
+              <Text style={styles.recoveryEmailHint}>
+                Reset codes go to this inbox. Your current MPIN is required to change it.
+              </Text>
+              {editingEmail ? (
+                <>
+                  <TextInput
+                    testID="profile-recovery-email"
+                    style={styles.input}
+                    placeholder="name@example.com"
+                    placeholderTextColor="#4A4E6A"
+                    value={emailInput}
+                    onChangeText={setEmailInput}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                  />
+                  <TextInput
+                    testID="profile-current-mpin"
+                    style={styles.input}
+                    placeholder="Current 6-digit MPIN"
+                    placeholderTextColor="#4A4E6A"
+                    value={currentMpin}
+                    onChangeText={(value) => setCurrentMpin(value.replace(/\D/g, "").slice(0, 6))}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    secureTextEntry
+                  />
+                  <TouchableOpacity
+                    testID="save-recovery-email"
+                    onPress={handleSaveRecoveryEmail}
+                    disabled={updateProfileMutation.isPending}
+                    activeOpacity={0.85}
+                  >
+                    <LinearGradient colors={["#D4AF37", "#A07820"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveBtn}>
+                      {updateProfileMutation.isPending ? (
+                        <ActivityIndicator color="#0A0C10" />
+                      ) : (
+                        <Text style={styles.saveBtnText}>Save Recovery Email</Text>
+                      )}
+                    </LinearGradient>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => { setEditingEmail(false); setCurrentMpin(""); }}>
+                    <Text style={styles.cancelEmailText}>Cancel</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.recoveryEmailValue}>{profile?.email || "No recovery email saved"}</Text>
+                  <TouchableOpacity
+                    testID="edit-recovery-email"
+                    onPress={() => {
+                      setEmailInput(profile?.email || "");
+                      setCurrentMpin("");
+                      setEditingEmail(true);
+                    }}
+                  >
+                    <Text style={styles.editEmailText}>{profile?.email ? "Change recovery email" : "Add recovery email"}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
             {[
               { label: "Mobile Number", value: profile?.mobile },
               { label: "Referral Code", value: profile?.referralCode },
@@ -326,6 +421,19 @@ const styles = StyleSheet.create({
   tabTextActive: { fontSize: 13, color: "#0A0C10", fontFamily: "Inter_700Bold" },
   section: { gap: 14 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#F0EAD6" },
+  recoveryEmailCard: {
+    backgroundColor: "#12151E",
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: "rgba(212,175,55,0.18)",
+    gap: 10,
+  },
+  recoveryEmailHint: { fontSize: 12, lineHeight: 18, color: "#8B8FA8", fontFamily: "Inter_400Regular" },
+  recoveryEmailValue: { fontSize: 14, color: "#F0EAD6", fontFamily: "Inter_500Medium" },
+  editEmailText: { color: "#D4AF37", fontSize: 13, fontFamily: "Inter_600SemiBold", paddingVertical: 6 },
+  cancelEmailText: { textAlign: "center", color: "#8B8FA8", fontSize: 13, paddingVertical: 4 },
   infoRow: {
     flexDirection: "row",
     justifyContent: "space-between",
